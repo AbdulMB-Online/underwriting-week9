@@ -83,6 +83,14 @@ Dockerfile  docker-compose.yml  Makefile  pyproject.toml  .github/workflows/ci.y
 ## TDD workflow
 Red (failing test, commit `test:`) -> Green -> Refactor. Bug fixes start with a reproducing test. Unit tests use `FakeLLM`; a `live` pytest marker runs against Foundry only on demand. Commits and branches reference ticket ids (`SAN-NN: ...`).
 
+## Definition of done (every ticket)
+A ticket is complete only when all of these hold:
+1. Tests written first and passing: `docker compose run --rm app make check`.
+2. **README updated for what the ticket added** (e.g. move its technology from "Planned" to "In place now", add new commands/targets, env vars, endpoints or services). Ticket [19] only polishes and adds the requirements matrix; it does not replace per-ticket updates.
+3. `.env.example`, Makefile and docs touched by the ticket are kept in sync.
+4. Requirements matrix row updated if the ticket maps to a PDF requirement.
+5. Commit message references the ticket id (`SAN-NN: ...`); Linear status moved to Done.
+
 ## Linear tickets (team "Sanket Personal", project sequence numbers in titles)
 | # | Ticket | Linear |
 |---|---|---|
@@ -104,7 +112,7 @@ Red (failing test, commit `test:`) -> Green -> Refactor. Bug fixes start with a 
 | 16 | Cost/latency report + analysis (Part 4) | SAN-57 |
 | 17 | Failure handling: retry-then-escalate (Part 5) | SAN-58 |
 | 18 | API + CLI | SAN-59 |
-| 19 | Requirements matrix, README, deliverable PDF checklist | SAN-60 |
+| 19 | Requirements matrix, README final polish, deliverable PDF checklist | SAN-60 |
 
 Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by 09; 14 by 10; 17 by 14 and 15.
 

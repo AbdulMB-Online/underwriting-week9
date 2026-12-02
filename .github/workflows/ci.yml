@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      live_smoke:
+        description: "Also run the live Foundry smoke job (uses repo secrets)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # CI is deterministic and free: FakeLLM only, no tracing to external services.
+  LANGSMITH_TRACING: "false"
+  UV_FROZEN: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run mypy
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - name: Unit tests with coverage gate
+        run: >
+          uv run pytest tests/unit -m "not integration and not live"
+          --cov --cov-report=term-missing --cov-report=xml --cov-fail-under=85
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: underwriting
+          POSTGRES_PASSWORD: underwriting
+          POSTGRES_DB: underwriting
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U underwriting"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      UW_DATABASE_URL: postgresql+psycopg://underwriting:underwriting@localhost:5432/underwriting
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run pytest tests/integration -m integration
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build dev image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: dev
+          push: false
+          cache-from: type=gha,scope=dev
+          cache-to: type=gha,scope=dev,mode=max
+      - name: Build runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: false
+          load: true
+          tags: underwriting:ci
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max
+      - name: Smoke-run runtime image
+        run: docker run --rm underwriting:ci
+
+  # Manual only: calls the real Foundry deployment. Never runs on push/PR.
+  live-smoke:
+    if: github.event_name == 'workflow_dispatch' && inputs.live_smoke
+    runs-on: ubuntu-latest
+    environment: live
+    env:
+      UW_FOUNDRY_ENDPOINT: ${{ secrets.UW_FOUNDRY_ENDPOINT }}
+      UW_FOUNDRY_API_KEY: ${{ secrets.UW_FOUNDRY_API_KEY }}
+      UW_FOUNDRY_DEPLOYMENT: ${{ vars.UW_FOUNDRY_DEPLOYMENT || 'claude-opus-5-5-fast' }}
+      LANGSMITH_TRACING: "true"
+      LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      LANGSMITH_PROJECT: multi-agent-underwriting-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - name: Live smoke tests
+        run: |
+          set +e
+          uv run pytest -m live
+          rc=$?
+          # exit code 5 = no live tests collected yet (added with the LLM client in [04])
+          if [ "$rc" -eq 5 ]; then echo "No live tests yet"; exit 0; fi
+          exit $rc

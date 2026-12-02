@@ -9,3 +9,6 @@ coverage.xml
 htmlcov/
 .env
 .claude/settings.local.json
+
+# Final submission PDF: committed manually at the very end
+docs/submission/W8_submission.pdf

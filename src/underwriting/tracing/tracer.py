@@ -8,7 +8,7 @@ import asyncio
 import logging
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -110,7 +110,7 @@ class Tracer:
         input: Any,
         attempt: int = 1,
         application_id: str | None = None,
-    ) -> AsyncIterator[ActiveSpan]:
+    ) -> AsyncGenerator[ActiveSpan]:
         if not isinstance(case_id, UUID):
             raise ValueError(f"case_id must be a UUID (not an application_id), got {case_id!r}")
         active = ActiveSpan()

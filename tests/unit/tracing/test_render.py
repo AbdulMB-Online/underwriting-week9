@@ -62,3 +62,16 @@ def test_render_does_not_mix_other_cases():
     text = render_trace(a, [_span(a, "intake_agent", 0), _span(b, "risk_scoring_agent", 1)])
     assert "intake_agent" in text
     assert "risk_scoring_agent" not in text
+
+
+def test_full_render_keeps_the_whole_input_and_output() -> None:
+    cid = uuid4()
+    span = _span(cid, "intake_agent", 0).model_copy(
+        update={"input": {"notes": "n" * 300}, "output": {"rationale": "r" * 300}}
+    )
+
+    short = render_trace(cid, [span])
+    full = render_trace(cid, [span], full=True)
+
+    assert "n" * 300 not in short and "r" * 300 not in short  # default stays one-line previews
+    assert "n" * 300 in full and "r" * 300 in full

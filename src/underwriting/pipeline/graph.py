@@ -55,7 +55,7 @@ def build_graph(
             application_id=state.application_id,
         ) as span:
             if state.intake is None:
-                raise ValueError("enrichment needs the intake result")
+                raise ValueError("enrichment is missing the intake result")
             result = await enrichment_agent(state.intake.application, span.wrap(llm), providers)
             span.set_output(result.profile)
         return {"enrichment": result.profile, "status": CaseStatus.ENRICHED}
@@ -70,8 +70,10 @@ def build_graph(
             },
             application_id=state.application_id,
         ) as span:
-            if state.intake is None or state.enrichment is None:
-                raise ValueError("risk scoring needs the intake and enrichment results")
+            if state.intake is None:
+                raise ValueError("risk scoring is missing the intake result")
+            if state.enrichment is None:
+                raise ValueError("risk scoring is missing the enrichment result")
             result = await risk_scoring_agent(
                 state.intake.application, state.enrichment, span.wrap(llm)
             )

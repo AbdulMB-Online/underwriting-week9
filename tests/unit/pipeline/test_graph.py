@@ -80,7 +80,9 @@ async def test_recommendation_receives_intake_enrichment_and_risk_results(
 ) -> None:
     await run_pipeline(graph, _case())
 
+    assert len(llm.calls) == 4  # intake, enrichment, risk, recommendation
     recommendation_call = llm.calls[3]
+    assert "risk_summary:" in recommendation_call.prompt  # and it really is that prompt
     assert "risk_score: 180 (LOW)" in recommendation_call.prompt
     assert "UNDISCLOSED_CLAIM" in recommendation_call.prompt  # risk's referral trigger
     assert "intake_completeness: 1.00" in recommendation_call.prompt  # intake's result
@@ -120,6 +122,7 @@ async def test_trace_shows_the_handoff(graph, sink: InMemorySpanSink) -> None:
     assert rec_span.input["enrichment"] == enrichment_span.output
     assert rec_span.output["outcome"] == "APPROVE"
     assert rec_span.input_tokens > 0 and rec_span.output_tokens > 0
+    # recommendation started only after risk had finished (1 ms slack for duration rounding)
     assert rec_span.started_at >= risk_span.started_at + timedelta(
         milliseconds=risk_span.duration_ms - 1
     )
@@ -201,22 +204,6 @@ async def test_rerunning_a_finished_case_returns_it_without_doing_the_work_again
     assert len(await sink.spans_for_case(case.case_id)) == 4
 
 
-async def test_enrichment_without_intake_fails_inside_a_span(
-    llm: FakeLLM, sink: InMemorySpanSink
-) -> None:
-    graph = _resumable(llm, sink)
-    case = _case()
-    config = {"configurable": {"thread_id": str(case.case_id)}}
-    # a checkpoint that claims intake ran but carries no intake result
-    await graph.aupdate_state(config, case, as_node="intake")  # type: ignore[arg-type]
-
-    with pytest.raises(ValueError, match="intake"):
-        await run_pipeline(graph, case)
-
-    [span] = await sink.spans_for_case(case.case_id)
-    assert (span.agent_name, span.status) == ("enrichment_agent", SpanStatus.ERROR)
-
-
 async def test_a_risk_failure_keeps_earlier_results_and_resumes_at_risk(
     sink: InMemorySpanSink,
 ) -> None:
@@ -244,22 +231,6 @@ async def test_a_risk_failure_keeps_earlier_results_and_resumes_at_risk(
         ("risk_scoring_agent", SpanStatus.OK),
         ("recommendation_agent", SpanStatus.OK),
     ]
-
-
-async def test_risk_without_enrichment_fails_inside_a_span(
-    llm: FakeLLM, sink: InMemorySpanSink
-) -> None:
-    graph = _resumable(llm, sink)
-    case = _case()
-    config = {"configurable": {"thread_id": str(case.case_id)}}
-    # a checkpoint that claims enrichment ran but carries neither intake nor enrichment
-    await graph.aupdate_state(config, case, as_node="enrichment")  # type: ignore[arg-type]
-
-    with pytest.raises(ValueError, match="enrichment"):
-        await run_pipeline(graph, case)
-
-    [span] = await sink.spans_for_case(case.case_id)
-    assert (span.agent_name, span.status) == ("risk_scoring_agent", SpanStatus.ERROR)
 
 
 async def test_a_recommendation_failure_keeps_earlier_results_and_resumes_at_recommendation(
@@ -291,30 +262,47 @@ async def _scored_case(sink: InMemorySpanSink) -> CaseState:
     return done.model_copy(update={"decision": None, "status": CaseStatus.SCORED})
 
 
+_RECEIVED, _INTAKE_DONE, _ENRICHED = (
+    CaseStatus.RECEIVED,
+    CaseStatus.INTAKE_DONE,
+    CaseStatus.ENRICHED,
+)
+
+
 @pytest.mark.parametrize(
-    ("missing", "status", "message"),
+    ("agent", "label", "after", "missing", "status"),
     [
-        ("intake", CaseStatus.RECEIVED, "recommendation is missing the intake result"),
-        ("enrichment", CaseStatus.INTAKE_DONE, "recommendation is missing the enrichment result"),
-        ("risk", CaseStatus.ENRICHED, "recommendation is missing the risk result"),
+        ("enrichment_agent", "enrichment", "intake", "intake", _RECEIVED),
+        ("risk_scoring_agent", "risk scoring", "enrichment", "intake", _RECEIVED),
+        ("risk_scoring_agent", "risk scoring", "enrichment", "enrichment", _INTAKE_DONE),
+        ("recommendation_agent", "recommendation", "risk", "intake", _RECEIVED),
+        ("recommendation_agent", "recommendation", "risk", "enrichment", _INTAKE_DONE),
+        ("recommendation_agent", "recommendation", "risk", "risk", _ENRICHED),
     ],
 )
-async def test_recommendation_names_the_missing_result_and_fails_inside_a_span(
-    llm: FakeLLM, sink: InMemorySpanSink, missing: str, status: CaseStatus, message: str
+async def test_a_node_names_the_missing_result_and_fails_inside_a_span(
+    llm: FakeLLM,
+    sink: InMemorySpanSink,
+    agent: str,
+    label: str,
+    after: str,
+    missing: str,
+    status: CaseStatus,
 ) -> None:
     graph = _resumable(llm, sink)
     base = await _scored_case(InMemorySpanSink())
     case = base.model_copy(update={missing: None, "status": status, "case_id": uuid4()})
     config = {"configurable": {"thread_id": str(case.case_id)}}
-    # a checkpoint that claims risk ran but lacks exactly one earlier result (the status is the
-    # highest one CaseState accepts without that section)
-    await graph.aupdate_state(config, case, as_node="risk")  # type: ignore[arg-type]
+    # Synthetic checkpoint: a real run never leaves a gap like this (the other results are still
+    # present). It only exercises the node's own guard; the status is the highest one CaseState
+    # accepts without the missing section.
+    await graph.aupdate_state(config, case, as_node=after)  # type: ignore[arg-type]
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match=f"^{label} is missing the {missing} result"):
         await run_pipeline(graph, case)
 
     [span] = await sink.spans_for_case(case.case_id)
-    assert (span.agent_name, span.status) == ("recommendation_agent", SpanStatus.ERROR)
+    assert (span.agent_name, span.status) == (agent, SpanStatus.ERROR)
     assert len(llm.calls) == 0  # the agent was never called with a missing input
 
 

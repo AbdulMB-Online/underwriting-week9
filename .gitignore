@@ -12,3 +12,7 @@ htmlcov/
 
 # Final submission PDF: committed manually at the very end
 docs/submission/W8_submission.pdf
+# Working report files (Word source + exported PDF) and Word lock files
+w8_fnal_report.docx
+w8_fnal_report.pdf
+~$*

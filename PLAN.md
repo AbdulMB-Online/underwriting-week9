@@ -135,15 +135,15 @@ Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by
 - GitHub Actions run green on `main`.
 
 ## Deliverable mapping (PDF) and screenshots
-Final submission = one PDF (`docs/submission/W8_submission.pdf`) of screenshots in this order, stored in `docs/submission/screenshots/`. Each ticket's acceptance criteria in Linear says which screenshot to capture.
+The lab asks for a single PDF containing screenshots in this order. It does not require any particular file names or a screenshots folder; the screenshots only need to be in the final report PDF. Keeping the image files is optional (handy for rebuilding the PDF when a screenshot is retaken). Each ticket's acceptance criteria in Linear says which screenshot to capture.
 
-| # | Screenshot (file) | Content | Ticket |
+| # | Screenshot | Content | Ticket |
 |---|---|---|---|
-| 1 | `01-state-design.png` | State/memory decision and rationale (`docs/design.md`) | [03] |
-| 2 | `02a`-`02d-*-test.png`, `02e-all-agent-tests-pass.png` | Each agent's standalone unit test + terminal output passing | [07]-[10] |
-| 3 | `03-pipeline-code.png` | Full pipeline code incl. state-sharing mechanism (`pipeline/graph.py`, `state/`); take after all four agents are wired | [14] |
-| 4 | `04-tracing-implementation.png` | Tracing code (agent, input, output, duration, tokens) | [11] |
-| 5 | `05a/b/c-trace-*.png` | Full traces for 3 different applications | [15] |
-| 6 | `06-cost-latency.png` | Cost/latency calculation + written analysis (real-time vs batch) | [16] |
-| 7 | `07a-failure-injection-code.png`, `07b-failure-terminal-output.png` | Simulated failure, handling code, terminal: retry then escalate, no crash | [17] |
-| 8 | `08-ci-passing.png` | Passing GitHub Actions run (retake on final commit) | [02], [19] |
+| 1 | State design | State/memory decision and rationale (`docs/design.md`) | [03] |
+| 2 | Agent tests (2a-2d, plus 2e all together) | Each agent's standalone unit test + terminal output passing | [07]-[10] |
+| 3 | Pipeline code | Full pipeline code incl. state-sharing mechanism (`pipeline/graph.py`, `state/`); take after all four agents are wired | [14] |
+| 4 | Tracing implementation | Tracing code (agent, input, output, duration, tokens) | [11] |
+| 5 | Traces (5a-5c) | Full traces for 3 different applications | [15] |
+| 6 | Cost/latency | Cost/latency calculation + written analysis (real-time vs batch) | [16] |
+| 7 | Failure (7a code, 7b terminal) | Simulated failure, handling code, terminal: retry then escalate, no crash | [17] |
+| 8 | CI passing | Passing GitHub Actions run (retake on final commit) | [02], [19] |

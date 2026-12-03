@@ -4,12 +4,17 @@ version = "0.1.0"
 description = "Multi-agent homeowner's underwriting pipeline"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.13",
     "anthropic>=2.16.0",
     "fastapi>=0.165.0",
     "httpx>=0.27",
+    "langgraph>=0.2",
+    "langgraph-checkpoint-postgres>=2.0",
+    "psycopg[binary,pool]>=3.2",
     "pydantic>=2.9,<3",
     "pydantic-settings>=2.6,<3",
     "pyyaml>=6.0.4",
+    "sqlalchemy[asyncio]>=2.0",
     "uvicorn>=0.30",
 ]
 
@@ -41,6 +46,9 @@ markers = [
 
 [tool.coverage.run]
 source = ["src/underwriting", "src/mock_vendors"]
+# The db package needs real Postgres, so it is tested by the integration job (tests/integration),
+# not by the unit coverage gate.
+omit = ["src/underwriting/db/*"]
 
 [tool.ruff]
 line-length = 100

@@ -4,7 +4,7 @@ import asyncio
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
@@ -20,6 +20,10 @@ JSON_ROUTES: dict[str, tuple[str, str]] = {
     "/wind-hail/exposure": ("wind_hail", "wind-hail-exposure"),
     "/insurance-score": ("insurance_score", "insurance-score"),
 }
+
+MAX_LATENCY_MS = 600_000
+FaultHeader = Annotated[Literal["5xx", "malformed"] | None, Header()]
+LatencyHeader = Annotated[int | None, Header(ge=0, le=MAX_LATENCY_MS)]
 
 MALFORMED_JSON = '{"vendor": "truncated", "result": {"zone": '
 MALFORMED_XML = "<ClueReport><Claims><Claim><Year>2023</Year>"
@@ -56,8 +60,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     ) -> Response:
         """Apply injected faults (request headers win over fixture faults), then render."""
         fault = scenario.faults.get(section, {})
-        fault_type = fault_header or fault.get("type")
-        delay_ms = latency_header or (fault.get("ms", 0) if fault_type == "latency" else 0)
+        fixture_failure = fault.get("type") if fault.get("type") in ("5xx", "malformed") else None
+        fixture_delay = fault.get("ms", 0) if fault.get("type") == "latency" else 0
+        fault_type = fault_header or fixture_failure
+        delay_ms = latency_header if latency_header is not None else fixture_delay
         if delay_ms:
             await asyncio.sleep(delay_ms / 1000)
         if fault_type == "5xx":
@@ -85,8 +91,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.get("/clue/property-claims")
     async def clue(
         application_id: str = Query(...),
-        x_mock_fault: str | None = Header(default=None),
-        x_mock_latency_ms: int | None = Header(default=None),
+        x_mock_fault: FaultHeader = None,
+        x_mock_latency_ms: LatencyHeader = None,
     ) -> Response:
         scenario = lookup(application_id)
         xml = _clue_xml(application_id, scenario.vendors["clue"]["claims"])
@@ -102,8 +108,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def register(path: str, section: str, vendor: str) -> None:
         async def endpoint(
             application_id: str = Query(...),
-            x_mock_fault: str | None = Header(default=None),
-            x_mock_latency_ms: int | None = Header(default=None),
+            x_mock_fault: FaultHeader = None,
+            x_mock_latency_ms: LatencyHeader = None,
         ) -> Response:
             scenario = lookup(application_id)
             return await serve(

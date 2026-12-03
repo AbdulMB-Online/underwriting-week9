@@ -37,7 +37,11 @@ def test_render_lists_steps_in_time_order_with_duration_and_tokens():
 def test_render_shows_failed_attempt_and_error():
     cid = uuid4()
     failed = _span(
-        cid, "enrichment_agent", 0, status=SpanStatus.ERROR, error="RuntimeError: vendor down",
+        cid,
+        "enrichment_agent",
+        0,
+        status=SpanStatus.ERROR,
+        error="RuntimeError: vendor down",
         output=None,
     )
     retry = _span(cid, "enrichment_agent", 3, attempt=2)

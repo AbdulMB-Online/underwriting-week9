@@ -87,6 +87,9 @@ class TraceSpanRow(Base):
     duration_ms: Mapped[int] = mapped_column(Integer)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="ok")
+    attempt: Mapped[int] = mapped_column(Integer, server_default="1")
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class DecisionRow(Base):

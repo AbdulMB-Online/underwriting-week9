@@ -30,7 +30,17 @@ services:
     volumes:
       - .:/app
 
-  # mock-vendors service is added in ticket [05]
+  mock-vendors:
+    build:
+      context: .
+      target: mock-vendors
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
 
 volumes:
   pgdata:

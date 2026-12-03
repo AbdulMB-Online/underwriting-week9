@@ -19,6 +19,7 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Testing | pytest, pytest-asyncio, pytest-cov | TDD, async agents, coverage |
 | Quality | ruff (lint + format), mypy (strict) | Consistent style, typed code |
 | Build/Make | hatchling, GNU Make | Packaging and one-command workflows |
+| Mock vendors | FastAPI + uvicorn, httpx | Separate container serving vendor-shaped, fixture-backed APIs |
 
 **Planned (added in later tickets)**
 
@@ -27,7 +28,7 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Orchestration | LangGraph (`StateGraph`, Postgres checkpointer) | [12]-[14] |
 | Tracing | LangSmith + local `trace_spans` table | [11] |
 | Data access | SQLAlchemy 2 (async), psycopg 3, Alembic | [06] |
-| API | FastAPI, httpx (vendor clients) | [05], [08], [18] |
+| API | FastAPI app, httpx vendor clients | [08], [18] |
 | Retry | tenacity | [17] |
 | CI | GitHub Actions | [02] |
 
@@ -41,6 +42,28 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 - `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
 - `config/pricing.yaml`: per-token prices in USD per million tokens, supplied by the project owner (never guessed). Cost calculation raises `PricingNotConfiguredError` if either price is blank. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
 - Live calls need `UW_FOUNDRY_ENDPOINT` and `UW_FOUNDRY_API_KEY` (see `.env.example`); unit tests never call the network.
+
+## Mock vendors and synthetic scenarios
+
+`src/mock_vendors` is a separate FastAPI service (compose service `mock-vendors`, port 8001) that stands in for third-party data vendors. Payload shapes are modelled on publicly described vendor concepts, not copied from licensed schemas.
+
+| Endpoint | Vendor concept | Format |
+|---|---|---|
+| `GET /clue/property-claims` | C.L.U.E.-style claims history | XML |
+| `GET /property/attributes` | property attributes + replacement cost | JSON |
+| `GET /flood/zone` | FEMA flood zone | JSON |
+| `GET /wildfire/score` | wildfire risk score | JSON |
+| `GET /ppc/lookup` | ISO PPC class 1-10 | JSON |
+| `GET /wind-hail/exposure` | wind/hail exposure | JSON |
+| `GET /insurance-score` | insurance score band | JSON |
+| `GET /scenarios`, `GET /health` | scenario index, liveness | JSON |
+
+All vendor routes take `?application_id=`. Fixtures live in `data/synthetic/scenarios/*.json` (15 scenarios: approve / deny / refer edge cases plus two failure scenarios, each with `expected_outcome`; override the folder with `MOCK_VENDORS_DATA_DIR`). Fault injection:
+
+- per request: header `X-Mock-Latency-Ms: <n>` and/or `X-Mock-Fault: 5xx|malformed`;
+- per scenario: a `faults` entry per vendor (`provider_timeout` hangs the PPC vendor 30s; `malformed_provider_response` truncates the property body).
+
+Run it with `docker compose up mock-vendors` or `make mock-vendors`.
 
 ## Quickstart (Docker)
 

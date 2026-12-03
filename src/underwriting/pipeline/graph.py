@@ -89,8 +89,12 @@ def build_graph(
             },
             application_id=state.application_id,
         ) as span:
-            if state.intake is None or state.enrichment is None or state.risk is None:
-                raise ValueError("recommendation needs the intake, enrichment and risk results")
+            if state.intake is None:
+                raise ValueError("recommendation is missing the intake result")
+            if state.enrichment is None:
+                raise ValueError("recommendation is missing the enrichment result")
+            if state.risk is None:
+                raise ValueError("recommendation is missing the risk result")
             result = await recommendation_agent(
                 state.intake, state.enrichment, state.risk, span.wrap(llm)
             )

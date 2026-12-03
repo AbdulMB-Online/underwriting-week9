@@ -3,7 +3,9 @@
 FakeLLM + the mock vendor app over ASGI + in-memory spans: no DB, no network.
 """
 
+from copy import deepcopy
 from datetime import timedelta
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -282,17 +284,56 @@ async def test_a_recommendation_failure_keeps_earlier_results_and_resumes_at_rec
     assert len(llm.calls) == 5  # only the recommendation call was repeated
 
 
-async def test_recommendation_without_risk_fails_inside_a_span(
-    llm: FakeLLM, sink: InMemorySpanSink
+async def _scored_case(sink: InMemorySpanSink) -> CaseState:
+    """A real case that stopped after risk scoring, for seeding checkpoints with gaps."""
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+    done = await run_pipeline(_resumable(llm, sink), _case())
+    return done.model_copy(update={"decision": None, "status": CaseStatus.SCORED})
+
+
+@pytest.mark.parametrize(
+    ("missing", "status", "message"),
+    [
+        ("intake", CaseStatus.RECEIVED, "recommendation is missing the intake result"),
+        ("enrichment", CaseStatus.INTAKE_DONE, "recommendation is missing the enrichment result"),
+        ("risk", CaseStatus.ENRICHED, "recommendation is missing the risk result"),
+    ],
+)
+async def test_recommendation_names_the_missing_result_and_fails_inside_a_span(
+    llm: FakeLLM, sink: InMemorySpanSink, missing: str, status: CaseStatus, message: str
 ) -> None:
     graph = _resumable(llm, sink)
-    case = _case()
+    base = await _scored_case(InMemorySpanSink())
+    case = base.model_copy(update={missing: None, "status": status, "case_id": uuid4()})
     config = {"configurable": {"thread_id": str(case.case_id)}}
-    # a checkpoint that claims risk ran but carries no earlier results
+    # a checkpoint that claims risk ran but lacks exactly one earlier result (the status is the
+    # highest one CaseState accepts without that section)
     await graph.aupdate_state(config, case, as_node="risk")  # type: ignore[arg-type]
 
-    with pytest.raises(ValueError, match="risk"):
+    with pytest.raises(ValueError, match=message):
         await run_pipeline(graph, case)
 
     [span] = await sink.spans_for_case(case.case_id)
     assert (span.agent_name, span.status) == ("recommendation_agent", SpanStatus.ERROR)
+    assert len(llm.calls) == 0  # the agent was never called with a missing input
+
+
+async def test_guardrail_overrides_an_approve_through_the_graph(sink: InMemorySpanSink) -> None:
+    vacant = deepcopy(INTAKE_OUT)
+    vacant["application"]["property"]["occupancy"] = "VACANT"  # scorecard hard stop
+    llm = FakeLLM(
+        [vacant, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT]
+    )  # model still says APPROVE
+    graph = _resumable(llm, sink)
+
+    case = await run_pipeline(graph, _case())
+
+    assert case.status is CaseStatus.DECIDED
+    assert case.risk is not None
+    assert "VACANT_OCCUPANCY" in [t.code for t in case.risk.referral_triggers if t.hard_stop]
+    assert case.decision is not None
+    assert case.decision.outcome is DecisionOutcome.REFER_HUMAN
+    assert case.decision.guardrail_override is True
+    assert case.decision.conditions == []  # the model's approval conditions are dropped
+    *_, rec_span = await sink.spans_for_case(case.case_id)
+    assert rec_span.output["outcome"] == "REFER_HUMAN"  # the trace records the final decision

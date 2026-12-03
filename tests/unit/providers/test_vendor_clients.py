@@ -75,9 +75,26 @@ async def test_malformed_body_is_failed_and_raw_kept(path: str, body: str) -> No
     assert transport.hits == 1  # malformed is not retried
 
 
-async def test_client_error_is_not_retried() -> None:
+async def test_unknown_application_is_missing_not_failed() -> None:
     transport = _Faulty("/ppc/lookup", httpx.Response(404, json={"detail": "unknown"}))
     results = await _clients(transport).fetch_all(APP_ID)
 
+    assert transport.hits == 1  # no retry: the vendor answered
+    assert next(r for r in results if r.source == "ppc").status is SourceStatus.MISSING
+
+
+async def test_other_client_error_is_failed_and_not_retried() -> None:
+    transport = _Faulty("/ppc/lookup", httpx.Response(403, json={"detail": "forbidden"}))
+    results = await _clients(transport).fetch_all(APP_ID)
+
     assert transport.hits == 1
+    assert next(r for r in results if r.source == "ppc").status is SourceStatus.FAILED
+
+
+@pytest.mark.parametrize("status", [408, 429])
+async def test_timeout_and_rate_limit_responses_are_retried(status: int) -> None:
+    transport = _Faulty("/ppc/lookup", httpx.Response(status))
+    results = await _clients(transport).fetch_all(APP_ID)
+
+    assert transport.hits == 2
     assert next(r for r in results if r.source == "ppc").status is SourceStatus.FAILED

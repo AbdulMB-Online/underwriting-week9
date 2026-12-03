@@ -4,8 +4,8 @@ import json
 from typing import Any
 
 import pytest
-from underwriting.agents.intake import intake_agent
 
+from underwriting.agents.intake import intake_agent
 from underwriting.llm import FakeLLM, LLMSchemaError
 from underwriting.models.intake import IntakeResult, IssueSeverity, RawApplication
 

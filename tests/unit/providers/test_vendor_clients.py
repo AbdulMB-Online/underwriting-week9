@@ -61,7 +61,10 @@ async def test_server_error_is_retried_then_marked_failed_without_raising() -> N
 
 @pytest.mark.parametrize(
     ("path", "body"),
-    [("/flood/zone", '{"vendor": "truncated", "result": {"zone": '), ("/clue/property-claims", "<ClueReport><Claims>")],
+    [
+        ("/flood/zone", '{"vendor": "truncated", "result": {"zone": '),
+        ("/clue/property-claims", "<ClueReport><Claims>"),
+    ],
 )
 async def test_malformed_body_is_failed_and_raw_kept(path: str, body: str) -> None:
     transport = _Faulty(path, httpx.Response(200, text=body))

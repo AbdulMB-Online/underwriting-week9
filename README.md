@@ -20,6 +20,7 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Quality | ruff (lint + format), mypy (strict) | Consistent style, typed code |
 | Build/Make | hatchling, GNU Make | Packaging and one-command workflows |
 | Mock vendors | FastAPI + uvicorn, httpx | Separate container serving vendor-shaped, fixture-backed APIs |
+| Provider clients | httpx (`underwriting.providers.VendorClients`) | Concurrent vendor fetch with retry on 5xx/transport errors; failures become FAILED results, raw bodies kept; used by `enrichment_agent` |
 
 **Planned (added in later tickets)**
 
@@ -28,7 +29,7 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Orchestration | LangGraph (`StateGraph`, Postgres checkpointer) | [12]-[14] |
 | Tracing | LangSmith + local `trace_spans` table | [11] |
 | Data access | SQLAlchemy 2 (async), psycopg 3, Alembic | [06] |
-| API | FastAPI app, httpx vendor clients | [08], [18] |
+| API | FastAPI app | [18] |
 | Retry | tenacity | [17] |
 | CI | GitHub Actions | [02] |
 

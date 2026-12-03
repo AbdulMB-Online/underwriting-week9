@@ -87,7 +87,9 @@ async def test_raw_responses_are_returned_for_storage_and_referenced_by_provenan
     raw = {r.source: r.raw for r in result.raw_responses}
     assert "<Claim>" in raw["clue"] and '"zone"' in raw["flood"]
     refs = {s.source: s.response_ref for s in result.profile.provenance}
-    assert refs["clue"] and refs["clue"] == next(r.ref for r in result.raw_responses if r.source == "clue")
+    assert refs["clue"] and refs["clue"] == next(
+        r.ref for r in result.raw_responses if r.source == "clue"
+    )
 
 
 async def test_missing_claim_discrepancy_is_added_when_llm_misses_it() -> None:
@@ -109,9 +111,7 @@ async def test_failed_provider_becomes_data_gap_and_agent_still_completes() -> N
 
 
 async def test_roof_age_mismatch_is_recorded_as_discrepancy() -> None:
-    app = APP.model_copy(
-        update={"property": APP.property.model_copy(update={"roof_age_years": 2})}
-    )
+    app = APP.model_copy(update={"property": APP.property.model_copy(update={"roof_age_years": 2})})
     result = await enrichment_agent(app, _llm(CLAIM_DISCREPANCY), _providers())
 
     assert result.profile.vendor_roof_age_years == 6

@@ -43,3 +43,24 @@ class EnrichedProfile(Contract):
     discrepancies: list[Discrepancy] = Field(default_factory=list)
     provenance: list[SourceProvenance] = Field(default_factory=list)
     data_gaps: list[str] = Field(default_factory=list)
+
+
+class EnrichmentReconciliation(Contract):
+    """What the LLM returns: its judgement of where the application and vendors disagree."""
+
+    discrepancies: list[Discrepancy] = Field(default_factory=list)
+
+
+class RawResponse(Contract):
+    """A vendor response exactly as received, for the caller to persist."""
+
+    source: str
+    ref: str
+    raw: str
+
+
+class EnrichmentResult(Contract):
+    """Output of `enrichment_agent`: the profile plus raw vendor payloads to store."""
+
+    profile: EnrichedProfile
+    raw_responses: list[RawResponse] = Field(default_factory=list)

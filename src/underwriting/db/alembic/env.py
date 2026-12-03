@@ -1,4 +1,4 @@
-"""Alembic environment. URL comes from `cfg.attributes["url"]` (programmatic) or UW_DATABASE_URL."""
+"""Alembic environment. URL: `cfg.attributes["url"]` (programmatic) or UW_DATABASE_URL (CLI)."""
 
 from alembic import context
 from sqlalchemy import create_engine
@@ -13,6 +13,17 @@ def _url() -> str:
     return context.config.attributes.get("url") or Settings().database_url
 
 
+def run_migrations_offline() -> None:
+    context.configure(
+        url=_url(),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
 def run_migrations_online() -> None:
     engine = create_engine(_url())
     with engine.connect() as connection:
@@ -22,4 +33,7 @@ def run_migrations_online() -> None:
     engine.dispose()
 
 
-run_migrations_online()
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()

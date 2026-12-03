@@ -66,6 +66,9 @@ class CaseRepository:
         """Create a case. Any current case for the application is superseded in the same
         transaction; its only changes are `is_current` and `superseded_by_case_id`."""
         async with self._sessions() as session, session.begin():
+            # FOR UPDATE locks nothing when the application has no case yet, so serialize
+            # all creates for one application on a transaction-scoped advisory lock.
+            await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(application_id))))
             previous_id = await session.scalar(
                 select(CaseRow.case_id)
                 .where(CaseRow.application_id == application_id, CaseRow.is_current)
@@ -118,7 +121,8 @@ class CaseRepository:
     async def save_case(self, case: CaseState) -> CaseState:
         """Write the case's sections and status if its version is still the stored one.
 
-        Bumps the version. Link fields are owned by `create_case` and are never written here.
+        Bumps the version. Link fields and `raw_application` are owned by `create_case` and
+        never written here: the original submission is the audit input.
         """
         async with self._sessions() as session, session.begin():
             result = await session.execute(
@@ -132,7 +136,6 @@ class CaseRepository:
                     version=CaseRow.version + 1,
                     status=case.status.value,
                     escalation_reason=case.escalation_reason,
-                    raw_application=case.raw_application.model_dump(mode="json"),
                     intake=_section(case, "intake"),
                     enrichment=_section(case, "enrichment"),
                     risk=_section(case, "risk"),
@@ -154,7 +157,11 @@ class CaseRepository:
                 await session.execute(
                     stmt.on_conflict_do_update(
                         index_elements=[DecisionRow.case_id],
-                        set_={"outcome": stmt.excluded.outcome, "decision": stmt.excluded.decision},
+                        set_={
+                            "outcome": stmt.excluded.outcome,
+                            "decision": stmt.excluded.decision,
+                            "decided_at": func.now(),
+                        },
                     )
                 )
             return _to_state(row)

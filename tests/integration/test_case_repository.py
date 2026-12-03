@@ -191,3 +191,74 @@ async def test_superseded_case_cannot_be_saved(repo: CaseRepository) -> None:
     await repo.create_case("APP-1", _raw())
     with pytest.raises(NotCurrentCaseError):
         await repo.save_case(old)
+
+
+async def test_concurrent_first_requests_yield_one_current_case(repo: CaseRepository) -> None:
+    """Two simultaneous first requests for a new application must not surface an
+    IntegrityError: they serialize, so the second one supersedes the first."""
+    import asyncio
+
+    results = await asyncio.gather(
+        *(repo.create_case("APP-NEW", _raw("APP-NEW", notes=str(i))) for i in range(4))
+    )
+    current = await repo.get_current_case("APP-NEW")
+    assert current is not None
+    assert sum(1 for c in results if c.case_id == current.case_id) == 1
+    # one chain: every case but the first supersedes another
+    assert sum(1 for c in results if c.supersedes_case_id is None) == 1
+
+
+async def test_save_never_rewrites_raw_application(repo: CaseRepository) -> None:
+    case = await repo.create_case("APP-1", _raw(notes="as submitted"))
+    tampered = case.model_copy(update={"raw_application": _raw(notes="edited by an agent")})
+    saved = await repo.save_case(tampered)
+    assert saved.raw_application.notes == "as submitted"
+    assert (await repo.get_case(case.case_id)).raw_application.notes == "as submitted"  # type: ignore[union-attr]
+
+
+async def test_resaving_a_decision_refreshes_decided_at(
+    repo: CaseRepository, engine: AsyncEngine
+) -> None:
+    from underwriting.models import Decision, RiskAssessment
+    from underwriting.models.enrichment import EnrichedProfile
+    from underwriting.models.intake import (
+        Address,
+        Applicant,
+        CoverageRequest,
+        IntakeResult,
+        NormalizedApplication,
+        PropertyDetails,
+    )
+
+    app = NormalizedApplication(
+        application_id="APP-1",
+        applicant=Applicant(full_name="Ada"),
+        property=PropertyDetails(
+            address=Address(street="1 Main St", city="Austin", state="TX", zip_code="78701")
+        ),
+        coverage=CoverageRequest(dwelling_limit=400_000, deductible=2_500),
+    )
+    case = await repo.create_case("APP-1", _raw())
+    decided = case.model_copy(
+        update={
+            "status": CaseStatus.DECIDED,
+            "intake": IntakeResult(application=app, completeness=1.0),
+            "enrichment": EnrichedProfile(),
+            "risk": RiskAssessment.model_validate(
+                {"score": 500, "tier": "MODERATE", "scorecard_version": "1"}
+            ),
+            "decision": Decision.model_validate({"outcome": "APPROVE", "rationale": "ok"}),
+        }
+    )
+    saved = await repo.save_case(decided)
+
+    async def decided_at() -> Any:
+        async with engine.connect() as conn:
+            return (await conn.execute(text("SELECT decided_at FROM decisions"))).scalar_one()
+
+    first = await decided_at()
+    overridden = saved.model_copy(
+        update={"decision": Decision.model_validate({"outcome": "DENY", "rationale": "override"})}
+    )
+    await repo.save_case(overridden)
+    assert await decided_at() > first

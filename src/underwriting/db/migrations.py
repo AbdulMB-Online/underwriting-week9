@@ -1,4 +1,8 @@
-"""Run Alembic migrations programmatically (tests, app start-up)."""
+"""Run Alembic migrations programmatically (tests, app start-up).
+
+`upgrade` is synchronous and blocks while it runs. From async code (e.g. a FastAPI
+lifespan) call it as `await asyncio.to_thread(upgrade, url)`.
+"""
 
 from pathlib import Path
 

@@ -1,6 +1,6 @@
 # Underwriting scorecard for HO-3 risk scoring. Higher score = higher risk (0-1000).
 # Versioned and auditable: change `version` whenever any number below changes.
-version: "1.0.0"
+version: "1.1.0"
 max_adjustment: 50          # the LLM may propose at most +/- this many points, always flagged
 unknown_penalty: 30         # points per vendor data gap
 default_flood_points: 50    # flood zone not listed below
@@ -61,6 +61,10 @@ occupancy:
   RENTAL: 80
   VACANT: 200
 hard_stop_occupancy: [VACANT]
+
+# PPC class 10 = no recognised fire protection. Still scored above; the hard stop sends it to an
+# underwriter (conditions, another market) because a flat decline is not the carrier's call here.
+hard_stop_ppc_classes: [10]
 
 # Claim matching rule: a vendor claim counts as disclosed only when the application lists a claim
 # with the same year (exact) and the same peril (case-insensitive). A 2019 vendor claim against a

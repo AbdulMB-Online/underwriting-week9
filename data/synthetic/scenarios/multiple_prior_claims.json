@@ -1,8 +1,8 @@
 {
   "key": "multiple_prior_claims",
   "application_id": "APP-MULTIPLE-PRIOR-CLAIMS",
-  "description": "Three claims in four years, all disclosed: loss frequency decline.",
-  "expected_outcome": "DENY",
+  "description": "Three claims in four years, all disclosed, claim details thin: loss frequency is a concern but not grounds to deny; refer.",
+  "expected_outcome": "REFER_HUMAN",
   "application": {
     "application_id": "APP-MULTIPLE-PRIOR-CLAIMS",
     "structured": {

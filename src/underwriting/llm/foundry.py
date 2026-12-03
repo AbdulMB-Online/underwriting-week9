@@ -103,7 +103,7 @@ class FoundryLLMClient:
         response = await self._create(system=system, messages=[{"role": "user", "content": prompt}])
         self._check_complete(response)
         text = "".join(b.text for b in response.content if b.type == "text")
-        return TextResult(text=text, usage=self._usage(response), model=response.model)
+        return TextResult(text=text, usage=self._usage(response), model=self._model)
 
     async def structured[T: BaseModel](
         self, *, system: str, prompt: str, output_model: type[T]
@@ -135,4 +135,4 @@ class FoundryLLMClient:
                 f"output does not match {output_model.__name__}: {exc}",
                 usage=self._usage(response),
             ) from exc
-        return StructuredResult(parsed=parsed, usage=self._usage(response), model=response.model)
+        return StructuredResult(parsed=parsed, usage=self._usage(response), model=self._model)

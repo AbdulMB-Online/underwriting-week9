@@ -1,8 +1,8 @@
 {
   "key": "ppc_10",
   "application_id": "APP-PPC-10",
-  "description": "ISO PPC class 10 (no recognised fire protection): ineligible, deny.",
-  "expected_outcome": "DENY",
+  "description": "ISO PPC class 10 (no recognised fire protection): hard stop, refer to an underwriter for conditions or another market.",
+  "expected_outcome": "REFER_HUMAN",
   "application": {
     "application_id": "APP-PPC-10",
     "structured": {

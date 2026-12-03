@@ -8,6 +8,10 @@ from pydantic import ValidationError
 
 from mock_vendors.scenarios import DEFAULT_DATA_DIR, Scenario, ScenarioDataError, load_scenarios
 from underwriting.models import RawApplication
+from underwriting.models.enrichment import EnrichedProfile
+from underwriting.models.intake import NormalizedApplication, PriorClaim
+from underwriting.models.risk import RiskTier
+from underwriting.scorecard import load_scorecard
 
 REQUIRED_SCENARIOS = {
     "clean_approve",
@@ -133,3 +137,35 @@ def test_clue_section_must_have_a_claims_list() -> None:
     data["vendors"]["clue"] = {}  # type: ignore[index]
     with pytest.raises(ValidationError, match="claims"):
         Scenario.model_validate(data)
+
+
+def test_severe_multi_hazard_is_a_genuine_deny_by_the_scorecard(
+    scenarios: dict[str, Scenario],
+) -> None:
+    """A deny the model can reach on the merits: SEVERE tier, no hard stop, nothing undisclosed."""
+    scenario = scenarios["severe_multi_hazard"]
+    assert scenario.expected_outcome == "DENY"
+    app = NormalizedApplication.model_validate(
+        {"application_id": scenario.application_id, **scenario.application["structured"]}
+    )
+    v = scenario.vendors
+    profile = EnrichedProfile(
+        flood_zone=v["flood"]["zone"],
+        wildfire_score=v["wildfire"]["score"],
+        ppc_class=v["ppc"]["ppc_class"],
+        vendor_roof_age_years=v["property"]["roof_age_years"],
+        insurance_score_band=v["insurance_score"]["band"],
+        wind_hail_score=v["wind_hail"]["score"],
+        wind_hail_coastal=v["wind_hail"]["coastal"],
+        vendor_claims=[PriorClaim.model_validate(c) for c in v["clue"]["claims"]],
+    )
+
+    result = load_scorecard().score(app, profile)
+
+    assert load_scorecard().tier_for(result.base_score) is RiskTier.SEVERE
+    assert result.triggers == []  # a hard stop or undisclosed claim would refer, not deny
+
+
+def test_ppc_10_is_a_referral_not_a_deny_or_approve(scenarios: dict[str, Scenario]) -> None:
+    """No fire protection is a hard stop: a human decides (conditions, E&S, FAIR plan)."""
+    assert scenarios["ppc_10"].expected_outcome == "REFER_HUMAN"

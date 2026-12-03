@@ -137,6 +137,8 @@ Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by
 ## Deliverable mapping (PDF) and screenshots
 The lab asks for a single PDF containing screenshots in this order. It does not require any particular file names or a screenshots folder; the screenshots only need to be in the final report PDF. Keeping the image files is optional (handy for rebuilding the PDF when a screenshot is retaken). Each ticket's acceptance criteria in Linear says which screenshot to capture.
 
+**Capture all screenshots at the end, in one pass.** Do the final `make live-traces` on the final code and the confirmed `config/pricing.yaml` first, then take screenshots 3, 5 (and the LangSmith supplements), 7 and 8 from that one run and final commit. Every live run creates new case ids, so earlier runs and the draft files in `docs/traces/` must not be mixed with the screenshots.
+
 | # | Screenshot | Content | Ticket |
 |---|---|---|---|
 | 1 | State design | State/memory decision and rationale (`docs/design.md`) | [03] |

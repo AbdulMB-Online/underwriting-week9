@@ -3,7 +3,7 @@
 LLM step: draft the outcome (APPROVE / DENY / REFER_HUMAN), rationale, conditions and
 adverse-action codes. Guardrail (deterministic, runs after the model): an APPROVE is overridden
 to REFER_HUMAN when the risk tier is HIGH or above or the score reaches the scorecard's HIGH-tier
-floor (400 in v1.0.0, read from the scorecard, never a caller-supplied number), when any referral
+floor (400 today, read from the scorecard, never a caller-supplied number), when any referral
 trigger is a hard stop, or when intake has a BLOCKING issue. The guardrail never touches DENY or
 REFER_HUMAN and never produces an APPROVE. An override drops the model's conditions and
 adverse-action codes (they were written for a different outcome) and lists conditions as reasons.

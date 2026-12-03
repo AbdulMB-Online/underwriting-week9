@@ -1,0 +1,108 @@
+{
+  "key": "severe_multi_hazard",
+  "application_id": "APP-SEVERE-MULTI-HAZARD",
+  "description": "Old home, 24-year-old wood shake roof, very high wildfire score, weak fire protection, poor insurance score and three losses, all disclosed: stacked risk, deny.",
+  "expected_outcome": "DENY",
+  "application": {
+    "application_id": "APP-SEVERE-MULTI-HAZARD",
+    "structured": {
+      "applicant": {
+        "full_name": "Casey Morgan",
+        "date_of_birth": "1968-09-03",
+        "email": "casey.morgan@example.com"
+      },
+      "property": {
+        "address": {
+          "street": "88 Timber Hollow Rd",
+          "city": "Paradise",
+          "state": "CA",
+          "zip_code": "95969"
+        },
+        "year_built": 1955,
+        "square_feet": 1850,
+        "roof_material": "wood shake",
+        "roof_age_years": 24,
+        "construction_type": "frame",
+        "occupancy": "OWNER_OCCUPIED"
+      },
+      "coverage": {
+        "dwelling_limit": 310000,
+        "deductible": 1000,
+        "wind_hail_deductible_pct": 1.0
+      },
+      "prior_insurance": {
+        "carrier": "Northfield Mutual",
+        "lapse_days": 0
+      },
+      "self_disclosed_claims": [
+        {
+          "year": 2021,
+          "peril": "WATER",
+          "amount": 18500
+        },
+        {
+          "year": 2023,
+          "peril": "WIND",
+          "amount": 22000
+        },
+        {
+          "year": 2024,
+          "peril": "FIRE",
+          "amount": 41000
+        }
+      ]
+    },
+    "notes": "Heavily wooded lot, original wood shake roof, nearest hydrant 2 miles. Three losses in four years, including a 2024 fire."
+  },
+  "vendors": {
+    "clue": {
+      "claims": [
+        {
+          "year": 2021,
+          "peril": "WATER",
+          "amount": 18500
+        },
+        {
+          "year": 2023,
+          "peril": "WIND",
+          "amount": 22000
+        },
+        {
+          "year": 2024,
+          "peril": "FIRE",
+          "amount": 41000
+        }
+      ]
+    },
+    "property": {
+      "year_built": 1955,
+      "square_feet": 1850,
+      "roof_material": "wood shake",
+      "roof_age_years": 24,
+      "construction_type": "frame",
+      "replacement_cost": 330000,
+      "wiring_update_year": null,
+      "plumbing_update_year": null,
+      "hvac_update_year": null,
+      "matched_address": "88 TIMBER HOLLOW RD, PARADISE, CA 95969"
+    },
+    "flood": {
+      "zone": "X",
+      "sfha": false
+    },
+    "wildfire": {
+      "score": 91
+    },
+    "ppc": {
+      "ppc_class": 9
+    },
+    "wind_hail": {
+      "score": 20,
+      "coastal": false
+    },
+    "insurance_score": {
+      "band": "POOR"
+    }
+  },
+  "faults": {}
+}

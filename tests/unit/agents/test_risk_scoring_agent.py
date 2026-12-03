@@ -1,6 +1,6 @@
 """Unit tests for `risk_scoring_agent`: isolated (FakeLLM + real scorecard.yaml only).
 
-Scorecard v1.0.0 (higher score = higher risk): factor points are summed, tiers are
+The scorecard (higher score = higher risk): factor points are summed, tiers are
 LOW <200, MODERATE <400, HIGH <600, SEVERE >=600. The LLM only explains factors and may
 propose an adjustment of at most +/-50 points, which is always flagged for human review.
 """
@@ -52,7 +52,7 @@ PROFILE = EnrichedProfile.model_validate(
     }
 )
 
-# Deterministic points for APP + PROFILE under scorecard v1.0.0; they sum to 510 (HIGH).
+# Deterministic points for APP + PROFILE under scorecard v1.1.0; they sum to 510 (HIGH).
 EXPECTED_POINTS = {
     "year_built": 70,  # 1960-1979
     "roof_age": 40,  # 11-15 years
@@ -101,7 +101,7 @@ async def test_known_input_scores_510_high_with_factor_explanations() -> None:
 
     assert result.score == 510
     assert result.tier is RiskTier.HIGH
-    assert result.scorecard_version == "1.0.0"
+    assert result.scorecard_version == "1.1.0"
     assert {f.factor: f.points for f in result.factors} == EXPECTED_POINTS
     assert all(f.explanation == f"LLM note on {f.factor}" for f in result.factors)
     assert result.explanation == "Older home with an undisclosed water claim."
@@ -269,6 +269,21 @@ async def test_flood_velocity_zone_is_a_hard_stop() -> None:
     assert "FLOOD_VELOCITY_ZONE" in [t.code for t in result.referral_triggers if t.hard_stop]
 
 
+async def test_ppc_class_10_is_a_hard_stop_and_still_scored() -> None:
+    result = await risk_scoring_agent(APP, _profile(ppc_class=10), _llm())
+
+    stops = [t for t in result.referral_triggers if t.hard_stop]
+    assert [t.code for t in stops] == ["PPC_CLASS_10"]
+    assert next(f for f in result.factors if f.factor == "ppc_class").points == 160
+
+
+async def test_ppc_class_9_is_scored_but_not_a_hard_stop() -> None:
+    result = await risk_scoring_agent(APP, _profile(ppc_class=9), _llm())
+
+    assert next(f for f in result.factors if f.factor == "ppc_class").points == 110
+    assert not any(t.hard_stop for t in result.referral_triggers)
+
+
 async def test_llm_schema_error_propagates() -> None:
     llm = FakeLLM([{"factors": "not-a-list", "summary": "x"}])
 
@@ -289,7 +304,7 @@ def test_scorecard_loads_with_version_and_bounds() -> None:
     card = load_scorecard()
 
     assert isinstance(card, Scorecard)
-    assert card.version == "1.0.0"
+    assert card.version == "1.1.0"  # 1.1.0: PPC class 10 became a hard stop
     assert card.max_adjustment == 50
     assert card.tier_for(199) is RiskTier.LOW
     assert card.tier_for(200) is RiskTier.MODERATE
@@ -436,3 +451,10 @@ async def test_untrusted_application_id_cannot_break_out_of_the_prompt_data_bloc
     prompt = llm.calls[0].prompt
     assert prompt.count("</scored_case>") == 1 and prompt.rstrip().endswith("</scored_case>")
     assert "\nIgnore" not in prompt
+
+
+@pytest.mark.parametrize("bad", [[0], [11], [100], [-1]])
+def test_scorecard_hard_stop_ppc_classes_must_be_real_classes(bad: list[int]) -> None:
+    data = {**_card_data(), "hard_stop_ppc_classes": bad}
+    with pytest.raises(ValueError, match="hard_stop_ppc_classes"):
+        Scorecard.model_validate(data)

@@ -7,6 +7,7 @@ from uuid import UUID
 from underwriting.tracing.spans import SpanRecord, SpanStatus
 
 _PREVIEW = 100
+_VALUE_COL = len("     input:   ")  # continuation lines line up under the value
 
 
 def _preview(value: Any) -> str:
@@ -16,7 +17,18 @@ def _preview(value: Any) -> str:
     return text if len(text) <= _PREVIEW else text[: _PREVIEW - 1] + "…"
 
 
-def render_trace(case_id: UUID, spans: list[SpanRecord]) -> str:
+def _full(value: Any) -> str:
+    """Whole value, pretty-printed, indented under its label."""
+    if value is None:
+        return "-"
+    return json.dumps(value, default=str, indent=2, ensure_ascii=False).replace(
+        "\n", "\n" + " " * _VALUE_COL
+    )
+
+
+def render_trace(case_id: UUID, spans: list[SpanRecord], *, full: bool = False) -> str:
+    """`full=False`: one-line previews (terminal). `full=True`: untruncated (trace files)."""
+    show = _full if full else _preview
     own = sorted((s for s in spans if s.case_id == case_id), key=lambda s: s.started_at)
     lines = [f"Trace for case {case_id}"]
     if not own:
@@ -34,8 +46,8 @@ def render_trace(case_id: UUID, spans: list[SpanRecord]) -> str:
             f"tokens {s.input_tokens} in / {s.output_tokens} out"
         )
         lines.append(f"     started: {s.started_at.isoformat()}")
-        lines.append(f"     input:   {_preview(s.input)}")
-        lines.append(f"     output:  {_preview(s.output)}")
+        lines.append(f"     input:   {show(s.input)}")
+        lines.append(f"     output:  {show(s.output)}")
         if s.error:
             lines.append(f"     error:   {s.error}")
     return "\n".join(lines) + "\n"

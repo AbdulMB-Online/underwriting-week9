@@ -242,6 +242,8 @@ async def test_high_tier_overrides_even_when_the_score_is_below_the_cutoff() -> 
 
     assert decision.outcome is DecisionOutcome.REFER_HUMAN
     assert decision.guardrail_override is True
+    assert "risk tier HIGH is too high to approve" in decision.rationale
+    assert "approval cutoff" not in decision.rationale  # the score branch did not fire
 
 
 async def test_cutoff_follows_the_scorecard_high_tier_floor() -> None:

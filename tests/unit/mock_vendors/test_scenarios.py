@@ -164,3 +164,8 @@ def test_severe_multi_hazard_is_a_genuine_deny_by_the_scorecard(
 
     assert load_scorecard().tier_for(result.base_score) is RiskTier.SEVERE
     assert result.triggers == []  # a hard stop or undisclosed claim would refer, not deny
+
+
+def test_ppc_10_is_a_referral_not_a_deny_or_approve(scenarios: dict[str, Scenario]) -> None:
+    """No fire protection is a hard stop: a human decides (conditions, E&S, FAIR plan)."""
+    assert scenarios["ppc_10"].expected_outcome == "REFER_HUMAN"

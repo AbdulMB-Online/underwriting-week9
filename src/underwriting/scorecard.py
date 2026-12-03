@@ -83,6 +83,7 @@ class Scorecard(Contract):
     insurance_score: dict[str, int]
     occupancy: dict[Occupancy, int]
     hard_stop_occupancy: list[Occupancy]
+    hard_stop_ppc_classes: list[int]
     claims: ClaimRules
     tiers: list[TierRule]
 
@@ -141,6 +142,16 @@ class Scorecard(Contract):
 
         add("wildfire", *self._band(self.bands.wildfire, profile.wildfire_score, "wildfire score"))
         add("ppc_class", *self._band(self.bands.ppc_class, profile.ppc_class, "PPC class"))
+        if profile.ppc_class in self.hard_stop_ppc_classes:
+            triggers.append(
+                ReferralTrigger(
+                    code=f"PPC_CLASS_{profile.ppc_class}",
+                    description=(
+                        f"ISO PPC class {profile.ppc_class}: no recognised fire protection."
+                    ),
+                    hard_stop=True,
+                )
+            )
 
         wind_pts, wind_detail = self._band(
             self.bands.wind_hail, profile.wind_hail_score, "wind/hail score"

@@ -5,15 +5,15 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+
+from mock_vendors.scenarios import load_scenarios
+from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.run_cases import (
     SCENARIO_ALIASES,
     UnknownScenarioError,
     resolve_scenarios,
     write_trace_file,
 )
-
-from mock_vendors.scenarios import load_scenarios
-from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.tracing import SpanRecord
 
 AGENTS = ["intake_agent", "enrichment_agent", "risk_scoring_agent", "recommendation_agent"]
@@ -84,7 +84,7 @@ def test_trace_file_is_named_after_the_application_and_shows_all_four_agents(
 
 
 def test_trace_file_states_expected_and_actual_outcome(tmp_path: Path) -> None:
-    scenario, case = _case("ppc_10")
+    scenario, case = _case("severe_multi_hazard")
 
     text = write_trace_file(
         tmp_path, scenario, case, _spans(case.case_id), outcome="REFER_HUMAN"

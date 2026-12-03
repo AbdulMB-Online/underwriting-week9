@@ -95,6 +95,8 @@ Each agent is a plain async function `X_agent(inputs) -> Output` with one LLM ca
 
 Enrichment does not read `raw_application`, and risk scoring does not read vendor payloads directly. Each agent sees only the typed objects above.
 
+Scorecard hard stops (VACANT occupancy, flood zones V/VE, ISO PPC class 10) are scored like any factor and also raise a referral trigger. An unresolved hard stop blocks APPROVE, so the outcome is REFER_HUMAN: an underwriter can attach conditions or route the risk to another market, which a flat automated decline would not allow. Changing a hard-stop list bumps the scorecard version.
+
 ## 5. Tracing and the case record
 
 Tracing is a separate concern from state (section 2, point 5). For every agent call we record: agent name, input received, output produced, start time and duration, and token usage. Traces go to LangSmith and to a local `trace_spans` table keyed by `case_id`. The two are linked by `case_id` only, and cost and latency analysis reads `trace_spans`.

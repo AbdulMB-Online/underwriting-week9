@@ -63,20 +63,20 @@ Cases vs applications: `application_id` is stable; every underwriting run is a n
 Real carriers do **not** receive vendor data as DB tables. Vendors (LexisNexis C.L.U.E./Attract, Verisk ISO ProtectPlus/FireLine, Cotality/CoreLogic, FEMA flood zones via vendor or geocoded lookup) are called at quote/underwriting time over request/response APIs keyed by address/applicant (REST+JSON; XML/SOAP for older products such as C.L.U.E.), with credentials and per-call fees; bulk batch files exist for portfolio re-scoring. Carriers persist the **raw response as received** (audit/FCRA reproducibility) plus normalized fields. Real schemas are licensed/proprietary, so our payloads are modeled on publicly described shapes and field concepts, not copied (stated in docs).
 
 Our hosting mirrors that:
-- **`mock-vendors` container** (FastAPI): one route per vendor (`/clue/property-claims` (XML), `/property/attributes`, `/flood/zone`, `/wildfire/score`, `/ppc/lookup`, `/insurance-score`), fixture-backed, with injectable latency/5xx/malformed bodies. Not DB tables.
+- **`mock-vendors` container** (FastAPI): one route per vendor (`/clue/property-claims` (XML), `/property/attributes`, `/flood/zone`, `/wildfire/score`, `/ppc/lookup`, `/wind-hail/exposure`, `/insurance-score`, plus `/scenarios` and `/health`), fixture-backed, with injectable latency/5xx/malformed bodies (per request via `X-Mock-Latency-Ms` / `X-Mock-Fault` headers, per scenario via a `faults` entry). Fixtures are validated at startup (missing/empty dir, duplicate ids and incomplete vendor sections fail fast). Not DB tables.
 - **Provider client layer**: httpx clients (timeouts, retry) + adapters mapping vendor payload -> `EnrichedProfile`. Real vendor = change base URL/credentials + adapter.
 - **Postgres (our data)**: `cases`, `provider_responses` (raw payload JSONB, vendor, request, latency, fetched_at), `trace_spans`, `decisions`, plus LangGraph checkpoint tables.
 - Compose services: `app`, `mock-vendors`, `postgres`. CI uses the same stack.
 
 ## Synthetic data
-Vendor-shaped payloads: claims history (C.L.U.E. style), property attributes (Cotality/ISO style: year built, roof material/age, construction, sq ft, replacement cost, wiring/plumbing/HVAC updates), FEMA flood zone, wildfire score, ISO PPC 1-10, wind/hail exposure, insurance score band, crime, prior insurance/lapse.
-Fixtures in `data/synthetic/` keyed by application id, plus a seeded generator (fixed seed) for volume. ~14 scenarios: clean approve; high-wind coastal; wildfire zone; flood zone AE; old roof; multiple prior claims; undisclosed claim (fraud signal); address mismatch; missing required fields; coverage > replacement cost; vacant/secondary home; PPC 10; provider timeout; malformed provider response; borderline score. Three (approve / refer / deny) are the "3 mock applications".
+Vendor-shaped payloads: claims history (C.L.U.E. style), property attributes (Cotality/ISO style: year built, roof material/age, construction, sq ft, replacement cost, wiring/plumbing/HVAC updates), FEMA flood zone, wildfire score, ISO PPC 1-10, wind/hail exposure, insurance score band. Prior insurance/lapse is part of the application itself; crime data is not modelled.
+Fixtures in `data/synthetic/scenarios/*.json` (one file per scenario, keyed by application id; each carries the raw application, `expected_outcome`, vendor payloads and optional faults). A seeded volume generator is not built; add it only if a later ticket needs it. 15 scenarios: clean approve; high-wind coastal; wildfire zone; flood zone AE; old roof; multiple prior claims; undisclosed claim (fraud signal); address mismatch; missing required fields; coverage > replacement cost; vacant/secondary home; PPC 10; provider timeout; malformed provider response; borderline score. Three (approve / refer / deny) are the "3 mock applications".
 
 ## Repo layout
 ```
 src/underwriting/{agents,providers,pipeline,state,tracing,llm,api,models,guardrails}/
   pipeline/graph.py   (LangGraph definition)   tracing/ (LangSmith setup + callback -> trace_spans)
-mock_vendors/ (separate FastAPI service + fixtures)
+src/mock_vendors/ (separate FastAPI service; fixtures in data/synthetic/scenarios/)
 tests/{unit,integration,e2e}/  data/synthetic/  config/{scorecard.yaml,pricing.yaml}
 alembic/  docs/{design.md,cost_latency.md,requirements_matrix.md,traces/}  scripts/{run_cases.py,report_cost.py}
 Dockerfile  docker-compose.yml  Makefile  pyproject.toml  .github/workflows/ci.yml  PLAN.md

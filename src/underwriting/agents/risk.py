@@ -16,7 +16,7 @@ from underwriting.models.risk import (
     RiskExplanation,
     ScoreAdjustment,
 )
-from underwriting.scorecard import Scorecard, ScorecardResult, load_scorecard
+from underwriting.scorecard import Scorecard, ScorecardResult, clean_text, load_scorecard
 
 SYSTEM_PROMPT = """You are the risk explanation step of a homeowner's (HO-3) underwriting pipeline.
 A deterministic scorecard has already scored the case (higher score = higher risk).
@@ -37,13 +37,17 @@ Return:
 def _build_prompt(
     app: NormalizedApplication, result: ScorecardResult, tier: str, scorecard: Scorecard
 ) -> str:
-    lines = ["<scored_case>", f"application_id: {app.application_id}"]
+    lines = ["<scored_case>", f"application_id: {clean_text(app.application_id, 80)}"]
     lines.append(f"scorecard_version: {scorecard.version}")
     lines.append(f"score: {result.base_score} ({tier})")
     lines.append("factors:")
-    lines += [f"- {f.factor}: {f.points} points ({f.detail})" for f in result.factors]
+    lines += [
+        f"- {f.factor}: {f.points} points ({clean_text(f.detail, 80)})" for f in result.factors
+    ]
     lines.append("referral_triggers:")
-    lines += [f"- {t.code}: {t.description}" for t in result.triggers] or ["- none"]
+    lines += [f"- {t.code}: {clean_text(t.description, 300)}" for t in result.triggers] or [
+        "- none"
+    ]
     lines.append("</scored_case>")
     return "\n".join(lines) + "\n"
 
@@ -81,23 +85,35 @@ async def risk_scoring_agent(
     triggers = list(scored.triggers)
     adjustment: ScoreAdjustment | None = None
     proposed = out.parsed.adjustment
-    if proposed is not None and proposed.points != 0:
-        points = max(-card.max_adjustment, min(card.max_adjustment, proposed.points))
+    capped = max(-card.max_adjustment, min(card.max_adjustment, proposed.points)) if proposed else 0
+    if proposed is not None and capped != 0:
         reason = proposed.reason
-        if points != proposed.points:
-            reason += f" (proposed {proposed.points:+d}, capped to {points:+d})"
-        adjustment = ScoreAdjustment(points=points, reason=reason)
+        if capped != proposed.points:
+            reason += f" (proposed {proposed.points:+d}, capped to {capped:+d})"
+        adjustment = ScoreAdjustment(points=capped, reason=reason)
         triggers.append(
             ReferralTrigger(
                 code="LLM_ADJUSTMENT",
-                description=f"Model-proposed score adjustment {points:+d}: {reason}",
+                description=f"Model-proposed score adjustment {capped:+d}: {reason}",
             )
         )
 
-    score = max(0, min(1000, base + (adjustment.points if adjustment else 0)))
+    raw = base + (adjustment.points if adjustment else 0)
+    score = max(0, min(1000, raw))
+    if score != raw:
+        triggers.append(
+            ReferralTrigger(
+                code="SCORE_CLAMPED",
+                description=f"Factor points and adjustment total {raw}; score limited to {score}.",
+            )
+        )
+    # The model may raise the tier but never lower it below what the scorecard alone gave.
+    base_tier = card.tier_for(max(0, min(1000, base)))
+    adjusted_tier = card.tier_for(score)
+    tier = max(base_tier, adjusted_tier, key=card.tier_rank)
     return RiskAssessment(
         score=score,
-        tier=card.tier_for(score),
+        tier=tier,
         factors=factors,
         referral_triggers=triggers,
         adjustment=adjustment,

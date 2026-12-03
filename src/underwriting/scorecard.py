@@ -4,10 +4,12 @@
 points and referral triggers. The same inputs and scorecard version always give the same result.
 """
 
+import re
+from functools import cache
 from pathlib import Path
 
 import yaml
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from underwriting.models.base import Contract
 from underwriting.models.enrichment import EnrichedProfile
@@ -16,6 +18,14 @@ from underwriting.models.risk import ReferralTrigger, RiskTier
 
 # repo root = src/underwriting/scorecard.py -> parents[2]
 DEFAULT_SCORECARD_PATH = Path(__file__).resolve().parents[2] / "config" / "scorecard.yaml"
+
+
+_UNSAFE = re.compile(r"[<>\x00-\x1f\x7f]+")
+
+
+def clean_text(value: str, limit: int = 40) -> str:
+    """Make untrusted free text safe to show a model: no tags, no line breaks, bounded length."""
+    return _UNSAFE.sub(" ", value).strip()[:limit]
 
 
 class Band(Contract):
@@ -76,6 +86,25 @@ class Scorecard(Contract):
     claims: ClaimRules
     tiers: list[TierRule]
 
+    @model_validator(mode="after")
+    def _check_consistency(self) -> "Scorecard":
+        if not self.tiers or min(t.min for t in self.tiers) > 0:
+            raise ValueError("tiers must be non-empty and include a tier with min 0")
+        for name, bands in self.bands.model_dump().items():
+            if not bands or min(b["min"] for b in bands) > 0:
+                raise ValueError(f"bands.{name} needs a catch-all band with min <= 0")
+        unscored = [z for z in self.hard_stop_flood_zones if z.upper() not in self.flood_zone]
+        if unscored:
+            raise ValueError(f"hard-stop flood zones missing from flood_zone: {unscored}")
+        unscored_occ = [o for o in self.hard_stop_occupancy if o not in self.occupancy]
+        if unscored_occ:
+            raise ValueError(f"hard-stop occupancy missing from occupancy: {unscored_occ}")
+        return self
+
+    def tier_rank(self, tier: RiskTier) -> int:
+        """Higher = riskier, ordered by each tier's minimum score."""
+        return next(r.min for r in self.tiers if r.tier is tier)
+
     def tier_for(self, score: int) -> RiskTier:
         for rule in sorted(self.tiers, key=lambda r: r.min, reverse=True):
             if score >= rule.min:
@@ -95,9 +124,9 @@ class Scorecard(Contract):
         roofs = [a for a in (prop.roof_age_years, profile.vendor_roof_age_years) if a is not None]
         add("roof_age", *self._band(self.bands.roof_age, max(roofs) if roofs else None, "roof age"))
 
-        zone = profile.flood_zone.upper() if profile.flood_zone else None
+        zone = (profile.flood_zone or "").strip().upper() or None
         if zone is None:
-            add("flood_zone", 0, "flood zone unknown")
+            add("flood_zone", self.unknown_penalty, "flood zone unknown")
         else:
             pts = self.flood_zone.get(zone, self.default_flood_points)
             add("flood_zone", pts, f"flood zone {zone}")
@@ -123,7 +152,7 @@ class Scorecard(Contract):
 
         band = profile.insurance_score_band
         if band is None:
-            add("insurance_score", 0, "insurance score unknown")
+            add("insurance_score", self.unknown_penalty, "insurance score unknown")
         else:
             default = self.default_insurance_score_points
             add(
@@ -146,7 +175,9 @@ class Scorecard(Contract):
             f"{len(undisclosed)} vendor claim(s) not on the application",
         )
         if undisclosed:
-            listing = ", ".join(f"{c.year} {c.peril} ${c.amount:,}" for c in undisclosed)
+            listing = ", ".join(
+                f"{c.year} {clean_text(c.peril)} ${c.amount:,}" for c in undisclosed
+            )
             triggers.append(
                 ReferralTrigger(
                     code="UNDISCLOSED_CLAIM",
@@ -164,8 +195,9 @@ class Scorecard(Contract):
                 )
             )
 
-        gaps = len(profile.data_gaps)
-        add("data_gaps", gaps * self.unknown_penalty, f"{gaps} vendor data gap(s)")
+        # Gaps on fields scored above already carry the unknown penalty in their own factor.
+        gaps = len({g for g in profile.data_gaps if g not in _SCORED_GAP_FIELDS})
+        add("data_gaps", gaps * self.unknown_penalty, f"{gaps} other vendor data gap(s)")
 
         rc = profile.replacement_cost
         if rc is not None and app.coverage.dwelling_limit > rc:
@@ -180,10 +212,9 @@ class Scorecard(Contract):
             )
         return ScorecardResult(factors=factors, triggers=triggers)
 
-    @staticmethod
-    def _band(bands: list[Band], value: int | None, label: str) -> tuple[int, str]:
+    def _band(self, bands: list[Band], value: int | None, label: str) -> tuple[int, str]:
         if value is None:
-            return 0, f"{label} unknown"
+            return self.unknown_penalty, f"{label} unknown"
         for b in sorted(bands, key=lambda b: b.min, reverse=True):
             if value >= b.min:
                 return b.points, f"{label} {value}"
@@ -198,13 +229,29 @@ class Scorecard(Contract):
         def key(c: PriorClaim) -> tuple[int, str]:
             return c.year, c.peril.strip().upper()
 
-        disclosed = {key(c) for c in app.self_disclosed_claims}
-        vendor = {key(c) for c in profile.vendor_claims}
-        undisclosed = [c for c in profile.vendor_claims if key(c) not in disclosed]
-        extra = [c for c in app.self_disclosed_claims if key(c) not in vendor]
-        return [*profile.vendor_claims, *extra], undisclosed
+        def unique(claims: list[PriorClaim]) -> list[PriorClaim]:
+            return list({key(c): c for c in reversed(claims)}.values())[::-1]
+
+        vendor_claims = unique(profile.vendor_claims)
+        disclosed_claims = unique(app.self_disclosed_claims)
+        disclosed = {key(c) for c in disclosed_claims}
+        vendor = {key(c) for c in vendor_claims}
+        undisclosed = [c for c in vendor_claims if key(c) not in disclosed]
+        extra = [c for c in disclosed_claims if key(c) not in vendor]
+        return [*vendor_claims, *extra], undisclosed
+
+
+# Profile fields the scorecard scores directly; a gap in one is penalised in that factor.
+_SCORED_GAP_FIELDS = frozenset(
+    {"flood_zone", "wildfire_score", "ppc_class", "wind_hail_score", "insurance_score_band"}
+)
+
+
+@cache
+def _load(path: Path) -> Scorecard:
+    return Scorecard.model_validate(yaml.safe_load(path.read_text()))
 
 
 def load_scorecard(path: Path | None = None) -> Scorecard:
-    """Load the scorecard from `path`, else the repo's config/scorecard.yaml."""
-    return Scorecard.model_validate(yaml.safe_load((path or DEFAULT_SCORECARD_PATH).read_text()))
+    """Load the scorecard from `path`, else the repo's config/scorecard.yaml (cached)."""
+    return _load(path or DEFAULT_SCORECARD_PATH)

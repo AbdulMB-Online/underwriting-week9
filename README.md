@@ -2,7 +2,7 @@
 
 A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enrichment -> risk scoring -> recommendation** (approve / deny / refer to a human underwriter), built for the W8 lab. See [PLAN.md](PLAN.md) for the design and build plan.
 
-> Status: scaffold, contracts, LLM layer and mock vendor service. Agents, pipeline and tracing are added ticket by ticket (see the Linear project).
+> Status: scaffold, contracts, LLM layer, mock vendor service and the intake, enrichment and risk scoring agents. Recommendation agent, pipeline and tracing are added ticket by ticket (see the Linear project).
 
 ## Technologies
 
@@ -43,6 +43,10 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 - `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
 - `config/pricing.yaml`: per-token prices in USD per million tokens, supplied by the project owner (never guessed). Cost calculation raises `PricingNotConfiguredError` if either price is blank. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
 - Live calls need `UW_FOUNDRY_ENDPOINT` and `UW_FOUNDRY_API_KEY` (see `.env.example`); unit tests never call the network.
+
+## Risk scoring
+
+`risk_scoring_agent` (`src/underwriting/agents/risk.py`) scores with the deterministic, versioned `config/scorecard.yaml` (higher = riskier, 0-1000; tiers LOW/MODERATE/HIGH/SEVERE). One LLM call explains each factor and may propose an adjustment of at most +/-50 points; it is applied, always flagged `LLM_ADJUSTMENT`, and can raise but never lower the tier. Hard-stop triggers (vacant home, flood zone V/VE) and referral flags (undisclosed claim, coverage above replacement cost) are returned for the recommendation guardrail. Run its unit test with `uv run pytest tests/unit/agents/test_risk_scoring_agent.py -v`.
 
 ## Mock vendors and synthetic scenarios
 

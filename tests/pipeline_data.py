@@ -51,3 +51,8 @@ ENRICHMENT_OUT = {
         }
     ]
 }
+RISK_OUT = {
+    "factors": [],
+    "summary": "Undisclosed 2023 water claim drives the risk.",
+    "adjustment": None,
+}

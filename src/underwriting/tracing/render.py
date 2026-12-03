@@ -7,6 +7,7 @@ from uuid import UUID
 from underwriting.tracing.spans import SpanRecord, SpanStatus
 
 _PREVIEW = 100
+_VALUE_COL = len("     input:   ")  # continuation lines line up under the value
 
 
 def _preview(value: Any) -> str:
@@ -21,7 +22,7 @@ def _full(value: Any) -> str:
     if value is None:
         return "-"
     return json.dumps(value, default=str, indent=2, ensure_ascii=False).replace(
-        "\n", "\n" + " " * 9
+        "\n", "\n" + " " * _VALUE_COL
     )
 
 

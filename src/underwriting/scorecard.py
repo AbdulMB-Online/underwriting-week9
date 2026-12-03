@@ -100,6 +100,9 @@ class Scorecard(Contract):
         unscored_occ = [o for o in self.hard_stop_occupancy if o not in self.occupancy]
         if unscored_occ:
             raise ValueError(f"hard-stop occupancy missing from occupancy: {unscored_occ}")
+        bad_ppc = [c for c in self.hard_stop_ppc_classes if not 1 <= c <= 10]
+        if bad_ppc:
+            raise ValueError(f"hard_stop_ppc_classes must be PPC classes 1-10, got {bad_ppc}")
         return self
 
     def tier_rank(self, tier: RiskTier) -> int:

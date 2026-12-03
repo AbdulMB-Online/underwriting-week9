@@ -16,12 +16,13 @@ from underwriting.config import Settings
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
 from underwriting.db.repository import CaseRepository
-from underwriting.llm import FoundryLLMClient
-from underwriting.models import CaseState, CaseStatus, RawApplication
+from underwriting.llm import FoundryLLMClient, LLMClient
+from underwriting.models import CaseState, RawApplication
 from underwriting.pipeline import build_graph, run_pipeline
 from underwriting.providers import VendorClients
 from underwriting.tracing import PostgresSpanSink, SpanRecord, Tracer, render_trace
 
+_MAX_ERROR_CHARS = 500
 SCENARIO_ALIASES = {"approve": "clean_approve", "refer": "old_roof", "deny": "severe_multi_hazard"}
 
 
@@ -47,24 +48,52 @@ def outcome_of(case: CaseState) -> str:
 
 
 def write_trace_file(
-    out_dir: Path, scenario: Scenario, case: CaseState, spans: list[SpanRecord], *, outcome: str
+    out_dir: Path,
+    scenario: Scenario,
+    case: CaseState,
+    spans: list[SpanRecord],
+    *,
+    outcome: str,
+    error: str | None = None,
 ) -> Path:
+    """One file per application. `outcome="ERROR"` (with `error`) marks a run that crashed;
+    its file still holds the spans recorded before the crash."""
+    result = "MATCH" if outcome == scenario.expected_outcome else "MISMATCH"
     header = [
         f"Application: {scenario.application_id}  ({scenario.key})",
         f"Scenario:    {scenario.description}",
+        f"case_id:  {case.case_id}",
         f"expected: {scenario.expected_outcome}",
         f"actual:   {outcome}",
-        "",
+        f"result:   {result}",
     ]
+    if error:
+        header.append(f"error:    {error}")
+    header.append("")
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{scenario.application_id}.txt"
     path.write_text("\n".join(header) + render_trace(case.case_id, spans, full=True))
     return path
 
 
-async def run_scenarios(scenarios: list[Scenario], out_dir: Path, settings: Settings) -> bool:
-    """Run each scenario live; True when every actual outcome matched the expected one."""
-    llm = FoundryLLMClient.from_settings(settings)
+def _error_text(exc: Exception) -> str:
+    text = " ".join(f"{type(exc).__name__}: {exc}".split())
+    return text if len(text) <= _MAX_ERROR_CHARS else text[: _MAX_ERROR_CHARS - 1] + "…"
+
+
+async def run_scenarios(
+    scenarios: list[Scenario],
+    out_dir: Path,
+    settings: Settings,
+    *,
+    llm: LLMClient | None = None,
+) -> bool:
+    """Run each scenario (live Foundry unless `llm` is given) and write its trace file.
+
+    A scenario that crashes is recorded as ERROR with the spans it got to; the rest still run.
+    True only when every actual outcome matched the expected one.
+    """
+    llm = llm or FoundryLLMClient.from_settings(settings)
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
     sink = PostgresSpanSink(sessions)
@@ -81,14 +110,25 @@ async def run_scenarios(scenarios: list[Scenario], out_dir: Path, settings: Sett
                 llm=llm, providers=VendorClients(http), tracer=Tracer(sink), checkpointer=saver
             )
             for scenario in scenarios:
-                raw = RawApplication.model_validate(scenario.application)
-                case = await repo.create_case(scenario.application_id, raw)
-                done = await run_pipeline(graph, case)
-                spans = await sink.spans_for_case(case.case_id)
-                outcome = outcome_of(done)
-                path = write_trace_file(out_dir, scenario, done, spans, outcome=outcome)
-                ok = outcome == scenario.expected_outcome and done.status is CaseStatus.DECIDED
+                case: CaseState | None = None
+                done: CaseState | None = None
+                error: str | None = None
+                try:
+                    raw = RawApplication.model_validate(scenario.application)
+                    case = await repo.create_case(scenario.application_id, raw)
+                    done = await run_pipeline(graph, case)
+                    outcome = outcome_of(done)
+                except Exception as exc:
+                    done, outcome, error = case, "ERROR", _error_text(exc)
+                ok = outcome == scenario.expected_outcome
                 all_match &= ok
+                if done is None:  # failed before a case existed: nothing to trace
+                    print(f"ERR  {scenario.key}: {error}")
+                    continue
+                spans = await sink.spans_for_case(done.case_id)
+                path = write_trace_file(
+                    out_dir, scenario, done, spans, outcome=outcome, error=error
+                )
                 print(f"{'ok  ' if ok else 'DIFF'} {scenario.key}: {outcome} -> {path}")
     finally:
         await engine.dispose()

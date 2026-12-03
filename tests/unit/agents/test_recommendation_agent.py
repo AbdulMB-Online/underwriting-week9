@@ -126,13 +126,8 @@ async def test_guardrail_overrides_approve_above_cutoff_to_refer_human() -> None
     assert "Low risk, complete application, no hard stops." in decision.rationale
 
 
-@pytest.mark.parametrize(
-    ("score", "tier", "overridden"),
-    [(399, RiskTier.MODERATE, False), (400, RiskTier.HIGH, True)],
-)
-async def test_cutoff_boundary_is_400_inclusive(
-    score: int, tier: RiskTier, overridden: bool
-) -> None:
+@pytest.mark.parametrize(("score", "overridden"), [(399, False), (400, True)])
+async def test_cutoff_boundary_is_400_inclusive(score: int, overridden: bool) -> None:
     llm = FakeLLM([_draft("APPROVE")])
 
     decision = await recommendation_agent(INTAKE, PROFILE, _risk(score), llm)

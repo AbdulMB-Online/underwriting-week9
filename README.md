@@ -2,7 +2,7 @@
 
 A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enrichment -> risk scoring -> recommendation** (approve / deny / refer to a human underwriter), built for the W8 lab. See [PLAN.md](PLAN.md) for the design and build plan.
 
-> Status: scaffold only. Agents, pipeline and tracing are added ticket by ticket (see the Linear project).
+> Status: scaffold, contracts and LLM layer. Agents, pipeline and tracing are added ticket by ticket (see the Linear project).
 
 ## Technologies
 
@@ -12,7 +12,8 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 |---|---|---|
 | Language | Python 3.12 | LLM/data ecosystem; pinned (`>=3.12,<3.13`) |
 | Dependencies | uv + `uv.lock` | Fast, reproducible installs |
-| Models/config | Pydantic v2, pydantic-settings | Typed contracts and env-based settings |
+| Models/config | Pydantic v2, pydantic-settings, PyYAML | Typed contracts (`CaseState`, agent I/O) and env-based settings |
+| LLM | Anthropic SDK (`AsyncAnthropicFoundry`) behind an `LLMClient` Protocol, scripted `FakeLLM` for tests | Swappable, offline-testable; `claude-opus-5-5-fast` on Azure AI Foundry |
 | Database | PostgreSQL 16 (Docker) | JSONB, concurrency, same engine as production |
 | Containers | Docker, Docker Compose | Same environment locally and in CI |
 | Testing | pytest, pytest-asyncio, pytest-cov | TDD, async agents, coverage |
@@ -23,7 +24,6 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 
 | Area | Technology | Ticket |
 |---|---|---|
-| LLM | Azure AI Foundry, `claude-opus-5-5-fast` (Anthropic SDK) | [04] |
 | Orchestration | LangGraph (`StateGraph`, Postgres checkpointer) | [12]-[14] |
 | Tracing | LangSmith + local `trace_spans` table | [11] |
 | Data access | SQLAlchemy 2 (async), psycopg 3, Alembic | [06] |
@@ -34,6 +34,13 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 ## Design
 
 - [docs/design.md](docs/design.md): state/memory decision (shared state store, not message passing), rationale, the case record, and what each agent reads and produces. Written before any orchestration code.
+
+## Contracts and LLM layer
+
+- `underwriting.models`: strict Pydantic contracts (unknown fields rejected). `CaseState` is the case record; `Decision.outcome` is exactly `APPROVE`, `DENY` or `REFER_HUMAN`. `ESCALATED` is a case status only, and requires `escalation_reason` (and carries no decision).
+- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
+- `config/pricing.yaml`: per-token prices in USD per million tokens, supplied by the project owner (never guessed). Cost calculation raises `PricingNotConfiguredError` if either price is blank. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
+- Live calls need `UW_FOUNDRY_ENDPOINT` and `UW_FOUNDRY_API_KEY` (see `.env.example`); unit tests never call the network.
 
 ## Quickstart (Docker)
 

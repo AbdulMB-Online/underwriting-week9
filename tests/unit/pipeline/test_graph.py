@@ -13,6 +13,7 @@ from mock_vendors.app import create_app
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RISK_OUT
 from underwriting.llm import FakeLLM
 from underwriting.models import CaseState, CaseStatus
+from underwriting.models.risk import RiskTier
 from underwriting.pipeline import build_graph, run_pipeline
 from underwriting.providers import VendorClients
 from underwriting.tracing import InMemorySpanSink, SpanStatus, Tracer
@@ -48,7 +49,11 @@ async def test_runs_intake_enrichment_then_risk_into_the_shared_case(graph) -> N
     assert case.enrichment.flood_zone == "X"
     assert [d.field for d in case.enrichment.discrepancies] == ["claims"]
     assert case.risk is not None
-    assert case.risk.score == sum(f.points for f in case.risk.factors)  # no LLM adjustment
+    assert case.risk.adjustment is None
+    # scorecard v1.0.0: prior_claims 100 + undisclosed_claims 80, every other factor 0
+    assert case.risk.score == 180
+    assert case.risk.tier is RiskTier.LOW
+    assert [t.code for t in case.risk.referral_triggers] == ["UNDISCLOSED_CLAIM"]
     assert case.risk.explanation == RISK_OUT["summary"]
 
 

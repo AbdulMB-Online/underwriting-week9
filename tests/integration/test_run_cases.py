@@ -8,8 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from mock_vendors.scenarios import load_scenarios
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RECOMMENDATION_OUT, RISK_OUT
 from underwriting.config import Settings
+from underwriting.db.repository import CaseRepository
 from underwriting.llm import FakeLLM, LLMTimeoutError
-from underwriting.run_cases import resolve_scenarios, run_scenarios
+from underwriting.models import CaseStatus
+from underwriting.pipeline import RetryPolicy
+from underwriting.run_cases import InjectedFault, resolve_scenarios, run_scenarios
 
 pytestmark = pytest.mark.integration
 
@@ -40,3 +43,71 @@ async def test_one_failing_scenario_does_not_stop_the_others(
     assert "result:   MISMATCH" in failed
     ran = (tmp_path / "APP-UNDISCLOSED-CLAIM.txt").read_text()
     assert "recommendation_agent" in ran  # the next scenario still ran all four agents
+
+
+async def _no_sleep(_delay: float) -> None:
+    return None
+
+
+async def test_injected_risk_timeout_retries_then_escalates_and_saves_the_case(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT])  # risk never reaches the model
+    [scenario] = resolve_scenarios(["clean_approve"], load_scenarios())
+
+    all_match = await run_scenarios(
+        [scenario],
+        tmp_path,
+        Settings(database_url=test_db_url),
+        llm=llm,
+        fault=InjectedFault("risk_scoring_agent", 3),
+        retry=RetryPolicy(max_attempts=3, base_delay_s=0.5, sleep=_no_sleep),
+    )
+
+    assert all_match is True  # a handled failure is the expected outcome of this run
+    trace = (tmp_path / "APP-CLEAN-APPROVE.txt").read_text()
+    assert "expected: ESCALATED" in trace and "actual:   ESCALATED" in trace
+    assert trace.count("risk_scoring_agent") >= 3  # the three attempts are visible
+    assert "escalate_to_human" in trace
+    assert "recommendation_agent" not in trace  # no recommendation was produced
+    saved = await CaseRepository(session_factory).get_current_case("APP-CLEAN-APPROVE")
+    assert saved is not None
+    assert saved.status is CaseStatus.ESCALATED
+    assert saved.escalation_reason is not None and "3 attempts" in saved.escalation_reason
+    assert saved.decision is None and saved.risk is None
+    assert saved.intake is not None and saved.enrichment is not None
+
+
+async def test_a_decided_case_is_saved_to_the_cases_row(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+
+    await run_scenarios([scenario], tmp_path, Settings(database_url=test_db_url), llm=llm)
+
+    saved = await CaseRepository(session_factory).get_current_case(scenario.application_id)
+    assert saved is not None
+    assert saved.status is CaseStatus.DECIDED
+    assert saved.decision is not None and saved.risk is not None
+
+
+async def test_a_fault_that_fails_once_recovers_and_the_case_is_decided(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+
+    await run_scenarios(
+        [scenario],
+        tmp_path,
+        Settings(database_url=test_db_url),
+        llm=llm,
+        fault=InjectedFault("risk_scoring_agent", 1),
+        retry=RetryPolicy(max_attempts=3, base_delay_s=0.5, sleep=_no_sleep),
+    )
+
+    saved = await CaseRepository(session_factory).get_current_case(scenario.application_id)
+    assert saved is not None and saved.status is CaseStatus.DECIDED
+    trace = (tmp_path / f"{scenario.application_id}.txt").read_text()
+    assert "escalate_to_human" not in trace

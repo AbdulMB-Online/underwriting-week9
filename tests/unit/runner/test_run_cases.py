@@ -10,7 +10,9 @@ from mock_vendors.scenarios import load_scenarios
 from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.run_cases import (
     SCENARIO_ALIASES,
+    InjectedFault,
     UnknownScenarioError,
+    parse_inject_fault,
     resolve_scenarios,
     write_trace_file,
 )
@@ -123,3 +125,14 @@ def test_a_crashed_run_is_marked_error_with_its_reason(tmp_path: Path) -> None:
     assert "result:   MISMATCH" in text
     assert "error:    LLMTimeoutError: foundry timed out" in text
     assert "intake_agent" in text and "risk_scoring_agent" not in text
+
+
+def test_inject_fault_spec_names_an_agent_and_a_failure_count() -> None:
+    assert parse_inject_fault("risk_scoring_agent:3") == InjectedFault("risk_scoring_agent", 3)
+    assert parse_inject_fault("risk_scoring_agent") == InjectedFault("risk_scoring_agent", 3)
+
+
+@pytest.mark.parametrize("spec", ["nope:3", "risk_scoring_agent:0", "risk_scoring_agent:x", ""])
+def test_a_bad_inject_fault_spec_is_rejected_with_a_reason(spec: str) -> None:
+    with pytest.raises(ValueError, match="inject-fault"):
+        parse_inject_fault(spec)

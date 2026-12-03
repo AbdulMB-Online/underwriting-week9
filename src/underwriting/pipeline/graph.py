@@ -20,6 +20,10 @@ from underwriting.models import CaseState, CaseStatus
 from underwriting.providers import VendorClients
 from underwriting.tracing import Tracer
 
+# Deliberate, see docs/design.md: (1) a failing node only raises and records an ERROR span; setting
+# ESCALATED and syncing the `cases` row is added with retry-then-escalate (section 6, ticket [17]).
+# (2) span inputs and outputs hold applicant data in full because the lab requires them and the
+# data is synthetic; redaction is a precondition for real data (section 5).
 type CaseGraph = CompiledStateGraph[CaseState, None, CaseState, CaseState]
 
 
@@ -42,16 +46,15 @@ def build_graph(
         return {"intake": result, "status": CaseStatus.INTAKE_DONE}
 
     async def enrichment_node(state: CaseState) -> dict[str, Any]:
-        if state.intake is None:
-            raise ValueError("enrichment needs the intake result")
-        application = state.intake.application
         async with tracer.span(
             state.case_id,
             "enrichment_agent",
-            input=application,
+            input=state.intake.application if state.intake else None,
             application_id=state.application_id,
         ) as span:
-            result = await enrichment_agent(application, span.wrap(llm), providers)
+            if state.intake is None:
+                raise ValueError("enrichment needs the intake result")
+            result = await enrichment_agent(state.intake.application, span.wrap(llm), providers)
             span.set_output(result.profile)
         return {"enrichment": result.profile, "status": CaseStatus.ENRICHED}
 
@@ -64,8 +67,26 @@ def build_graph(
     return builder.compile(checkpointer=checkpointer)
 
 
+def _as_case(values: Any) -> CaseState:
+    return values if isinstance(values, CaseState) else CaseState.model_validate(values)
+
+
 async def run_pipeline(graph: CaseGraph, case: CaseState) -> CaseState:
-    """Run `case` through the graph; its checkpoint thread is the case_id."""
+    """Run `case` through the graph; its checkpoint thread is the case_id.
+
+    Idempotent per case: with a checkpointer, a thread with pending nodes (an earlier run
+    failed or was interrupted) resumes from the last completed node, and a finished thread
+    returns its stored case. Neither repeats an LLM call that already succeeded. A finished
+    case id never reruns, even if the caller passes changed application data; amending an
+    application would need a new case version.
+    """
     config = cast(RunnableConfig, thread_config(case.case_id))
-    out = await graph.ainvoke(case, config=config, version="v1")
-    return out if isinstance(out, CaseState) else CaseState.model_validate(out)
+    if graph.checkpointer is None:
+        return _as_case(await graph.ainvoke(case, config=config, version="v1"))
+
+    snapshot = await graph.aget_state(config)
+    if snapshot.created_at is None:  # no checkpoint yet: a new case
+        return _as_case(await graph.ainvoke(case, config=config, version="v1"))
+    if snapshot.next:  # resume after the last completed node
+        return _as_case(await graph.ainvoke(None, config=config, version="v1"))
+    return _as_case(snapshot.values)

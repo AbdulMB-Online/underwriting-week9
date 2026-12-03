@@ -112,6 +112,8 @@ Tracing is a separate concern from state (section 2, point 5). For every agent c
 - The checkpointer snapshots state after every node, so a crash restarts from the last completed stage, not from scratch.
 - Retry-then-escalate (added last, ticket [17]) works on this record: retry the failing node, and if retries are exhausted set `status = ESCALATED` with `escalation_reason`, keeping completed sections for the human reviewer.
 - A case never ends `DECIDED` without a valid `decision`, so there is no silent incomplete or wrong recommendation.
+- **Known gap until [17].** Today a node that raises propagates out of `run_pipeline`: the checkpoint keeps its last status, the `cases` row is not updated, and the failure is visible only as an `error` span. Setting `ESCALATED` and syncing the `cases` row belong to [17]; doing it earlier would pre-empt the retry design. Not a defect of [12].
+- **Resume rule.** `run_pipeline` resumes a thread that has pending nodes and returns the stored case for a finished one, so completed LLM calls are never repeated. A finished `case_id` does not rerun when the caller sends changed data; amending an application would be a new case version (section 3a).
 
 ## 7. Build order this design implies
 

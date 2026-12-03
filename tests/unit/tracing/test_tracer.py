@@ -1,11 +1,12 @@
 """Tracer records one span per agent step: agent, input, output, duration, tokens, status."""
 
+import asyncio
 from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from underwriting.llm import FakeLLM, TokenUsage
+from underwriting.llm import FakeLLM, LLMSchemaError, TokenUsage
 from underwriting.tracing import InMemorySpanSink, SpanRecord, SpanStatus, Tracer
 
 
@@ -134,3 +135,157 @@ def test_span_record_requires_case_id():
                 "duration_ms": 1,
             }
         )
+
+
+# --- review findings ---------------------------------------------------------------------
+
+
+class FakeRun:
+    def __init__(self) -> None:
+        self.ended = 0
+        self.outputs: dict | None = None
+        self.metadata: dict = {}
+
+    def add_metadata(self, metadata: dict) -> None:
+        self.metadata.update(metadata)
+
+    def add_outputs(self, outputs: dict) -> None:
+        self.outputs = outputs
+
+    def end(self, **_: object) -> None:
+        self.ended += 1
+
+
+class FakeLangSmithTrace:
+    """Stands in for `langsmith.trace`; the context manager owns ending the run."""
+
+    def __init__(self, run: FakeRun) -> None:
+        self.run = run
+
+    def __call__(self, **_: object) -> "FakeLangSmithTrace":
+        return self
+
+    def __enter__(self) -> FakeRun:
+        return self.run
+
+    def __exit__(self, *_: object) -> bool:
+        return False
+
+
+@pytest.fixture
+def langsmith_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("underwriting.tracing.tracer._langsmith_enabled", lambda: True)
+
+
+async def test_langsmith_run_is_ended_by_its_context_manager_only(
+    tracer: Tracer, sink: InMemorySpanSink, langsmith_on: None, monkeypatch: pytest.MonkeyPatch
+):
+    run = FakeRun()
+    monkeypatch.setattr("langsmith.trace", FakeLangSmithTrace(run))
+    fake = FakeLLM(["a"], usage=TokenUsage(input_tokens=7, output_tokens=3))
+    async with tracer.span(uuid4(), "intake_agent", input={}) as span:
+        await span.wrap(fake).complete(system="s", prompt="p")
+        span.set_output({"b": 2})
+
+    assert run.ended == 0
+    assert run.outputs == {"output": {"b": 2}}
+    assert run.metadata["input_tokens"] == 7
+
+
+async def test_langsmith_setup_failure_does_not_break_the_step(
+    tracer: Tracer, sink: InMemorySpanSink, langsmith_on: None, monkeypatch: pytest.MonkeyPatch
+):
+    def boom(**_: object) -> None:
+        raise ConnectionError("langsmith unreachable")
+
+    monkeypatch.setattr("langsmith.trace", boom)
+    case_id = uuid4()
+    async with tracer.span(case_id, "intake_agent", input={}) as span:
+        span.set_output({"ok": True})
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.status is SpanStatus.OK and rec.output == {"ok": True}
+
+
+async def test_langsmith_teardown_failure_does_not_mask_the_step_error(
+    tracer: Tracer, sink: InMemorySpanSink, langsmith_on: None, monkeypatch: pytest.MonkeyPatch
+):
+    class BadRun(FakeRun):
+        def add_outputs(self, outputs: dict) -> None:
+            raise ConnectionError("langsmith unreachable")
+
+    monkeypatch.setattr("langsmith.trace", FakeLangSmithTrace(BadRun()))
+    case_id = uuid4()
+    with pytest.raises(RuntimeError, match="vendor down"):
+        async with tracer.span(case_id, "enrichment_agent", input={}):
+            raise RuntimeError("vendor down")
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.status is SpanStatus.ERROR and "vendor down" in (rec.error or "")
+
+
+class SlowSink(InMemorySpanSink):
+    async def write(self, span: SpanRecord) -> None:
+        await asyncio.sleep(0.05)
+        await super().write(span)
+
+
+async def test_span_write_survives_a_second_cancellation():
+    sink = SlowSink()
+    tracer = Tracer(sink)
+    case_id = uuid4()
+
+    async def step() -> None:
+        async with tracer.span(case_id, "risk_scoring_agent", input={}):
+            await asyncio.sleep(10)
+
+    task = asyncio.create_task(step())
+    await asyncio.sleep(0.01)
+    task.cancel()  # e.g. a timeout
+    await asyncio.sleep(0.01)
+    task.cancel()  # e.g. shutdown, while the span is being written
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.1)
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.status is SpanStatus.ERROR
+    assert "cancel" in (rec.error or "").lower()
+
+
+async def test_error_text_is_truncated(tracer: Tracer, sink: InMemorySpanSink):
+    case_id = uuid4()
+    with pytest.raises(ValueError):
+        async with tracer.span(case_id, "intake_agent", input={}):
+            raise ValueError("ssn=123-45-6789 " * 500)
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.error is not None and len(rec.error) <= 500
+
+
+async def test_tokens_spent_on_a_failed_llm_call_are_recorded(
+    tracer: Tracer, sink: InMemorySpanSink
+):
+    case_id = uuid4()
+    bad = LLMSchemaError(
+        "does not match schema", usage=TokenUsage(input_tokens=90, output_tokens=40)
+    )
+    fake = FakeLLM([bad])
+    with pytest.raises(LLMSchemaError):
+        async with tracer.span(case_id, "risk_scoring_agent", input={}) as span:
+            await span.wrap(fake).complete(system="s", prompt="p")
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert (rec.input_tokens, rec.output_tokens) == (90, 40)
+
+
+async def test_llm_error_without_usage_still_works():
+    assert LLMSchemaError("x").usage is None
+
+
+async def test_application_id_as_case_id_is_rejected_up_front(tracer: Tracer):
+    ran = False
+    with pytest.raises(ValueError, match="case_id"):
+        async with tracer.span("APP-1", "intake_agent", input={}):  # type: ignore[arg-type]
+            ran = True
+    assert not ran

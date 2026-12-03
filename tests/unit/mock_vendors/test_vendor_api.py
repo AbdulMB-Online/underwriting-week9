@@ -106,9 +106,7 @@ def test_header_injects_malformed_body(client: TestClient) -> None:
 
 
 def test_malformed_clue_is_not_valid_xml(client: TestClient) -> None:
-    r = client.get(
-        "/clue/property-claims", params=_id(), headers={"X-Mock-Fault": "malformed"}
-    )
+    r = client.get("/clue/property-claims", params=_id(), headers={"X-Mock-Fault": "malformed"})
     with pytest.raises(ET.ParseError):
         ET.fromstring(r.text)
 
@@ -118,7 +116,8 @@ def test_fixture_declared_malformed_fault_applies_without_headers(client: TestCl
     with pytest.raises(ValueError):
         r.json()
     # other vendors for the same application still answer normally
-    assert client.get("/flood/zone", params=_id("APP-MALFORMED-PROVIDER-RESPONSE")).status_code == 200
+    ok = client.get("/flood/zone", params=_id("APP-MALFORMED-PROVIDER-RESPONSE"))
+    assert ok.status_code == 200
 
 
 def test_fixture_declared_latency_fault_delays_only_that_vendor(client: TestClient) -> None:

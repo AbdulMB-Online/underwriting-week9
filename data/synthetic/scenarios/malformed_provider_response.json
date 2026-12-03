@@ -1,0 +1,80 @@
+{
+  "key": "malformed_provider_response",
+  "application_id": "APP-MALFORMED-PROVIDER-RESPONSE",
+  "description": "Property-attributes vendor returns a truncated JSON body.",
+  "expected_outcome": "ESCALATED",
+  "application": {
+    "application_id": "APP-MALFORMED-PROVIDER-RESPONSE",
+    "structured": {
+      "applicant": {
+        "full_name": "Jordan Rivera",
+        "date_of_birth": "1985-04-12",
+        "email": "jordan.rivera@example.com"
+      },
+      "property": {
+        "address": {
+          "street": "412 Maple Ridge Dr",
+          "city": "Columbus",
+          "state": "OH",
+          "zip_code": "43215"
+        },
+        "year_built": 2005,
+        "square_feet": 2100,
+        "roof_material": "asphalt shingle",
+        "roof_age_years": 6,
+        "construction_type": "frame",
+        "occupancy": "OWNER_OCCUPIED"
+      },
+      "coverage": {
+        "dwelling_limit": 380000,
+        "deductible": 1000,
+        "wind_hail_deductible_pct": 1.0
+      },
+      "prior_insurance": {
+        "carrier": "Northfield Mutual",
+        "lapse_days": 0
+      },
+      "self_disclosed_claims": []
+    },
+    "notes": "Used to demonstrate a vendor returning a truncated body."
+  },
+  "vendors": {
+    "clue": {
+      "claims": []
+    },
+    "property": {
+      "year_built": 2005,
+      "square_feet": 2100,
+      "roof_material": "asphalt shingle",
+      "roof_age_years": 6,
+      "construction_type": "frame",
+      "replacement_cost": 395000,
+      "wiring_update_year": null,
+      "plumbing_update_year": null,
+      "hvac_update_year": 2018,
+      "matched_address": "412 MAPLE RIDGE DR, COLUMBUS, OH 43215"
+    },
+    "flood": {
+      "zone": "X",
+      "sfha": false
+    },
+    "wildfire": {
+      "score": 5
+    },
+    "ppc": {
+      "ppc_class": 3
+    },
+    "wind_hail": {
+      "score": 20,
+      "coastal": false
+    },
+    "insurance_score": {
+      "band": "EXCELLENT"
+    }
+  },
+  "faults": {
+    "property": {
+      "type": "malformed"
+    }
+  }
+}

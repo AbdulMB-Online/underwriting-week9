@@ -1,4 +1,4 @@
-.PHONY: lint format typecheck test unit integration check docker-test up down
+.PHONY: lint format typecheck test unit integration check docker-test up down mock-vendors
 
 lint:
 	ruff check .
@@ -31,3 +31,7 @@ up:
 
 down:
 	docker compose down
+
+# run the mock vendor service locally on :8001
+mock-vendors:
+	uvicorn mock_vendors.app:app --port 8001 --reload

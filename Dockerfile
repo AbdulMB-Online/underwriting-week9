@@ -36,3 +36,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 RUN useradd --create-home app && chown -R app /app
 USER app
 CMD ["python", "-c", "import underwriting; print(underwriting.__version__)"]
+
+# --- mock-vendors: fixture-backed vendor APIs (separate container) ---
+FROM runtime AS mock-vendors
+COPY --chown=app data ./data
+ENV MOCK_VENDORS_DATA_DIR=/app/data/synthetic/scenarios
+EXPOSE 8001
+CMD ["uvicorn", "mock_vendors.app:app", "--host", "0.0.0.0", "--port", "8001"]

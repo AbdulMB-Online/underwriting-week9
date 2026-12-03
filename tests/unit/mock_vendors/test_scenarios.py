@@ -34,7 +34,7 @@ def test_at_least_fourteen_scenarios_with_all_named_edge_cases(
     scenarios: dict[str, Scenario],
 ) -> None:
     assert len(scenarios) >= 14
-    assert REQUIRED_SCENARIOS <= set(scenarios)
+    assert set(scenarios) >= REQUIRED_SCENARIOS
 
 
 def test_application_ids_are_unique_and_match_the_raw_application(

@@ -1,0 +1,76 @@
+{
+  "key": "address_mismatch",
+  "application_id": "APP-ADDRESS-MISMATCH",
+  "description": "Vendor geocodes to a different street/zip and attributes disagree with the application.",
+  "expected_outcome": "REFER_HUMAN",
+  "application": {
+    "application_id": "APP-ADDRESS-MISMATCH",
+    "structured": {
+      "applicant": {
+        "full_name": "Jordan Rivera",
+        "date_of_birth": "1985-04-12",
+        "email": "jordan.rivera@example.com"
+      },
+      "property": {
+        "address": {
+          "street": "412 Maple Ridge Dr",
+          "city": "Columbus",
+          "state": "OH",
+          "zip_code": "43215"
+        },
+        "year_built": 2005,
+        "square_feet": 2100,
+        "roof_material": "asphalt shingle",
+        "roof_age_years": 6,
+        "construction_type": "frame",
+        "occupancy": "OWNER_OCCUPIED"
+      },
+      "coverage": {
+        "dwelling_limit": 380000,
+        "deductible": 1000,
+        "wind_hail_deductible_pct": 1.0
+      },
+      "prior_insurance": {
+        "carrier": "Northfield Mutual",
+        "lapse_days": 0
+      },
+      "self_disclosed_claims": []
+    },
+    "notes": "Please rate the property at 412 Maple Ridge Drive."
+  },
+  "vendors": {
+    "clue": {
+      "claims": []
+    },
+    "property": {
+      "year_built": 1978,
+      "square_feet": 3400,
+      "roof_material": "asphalt shingle",
+      "roof_age_years": 6,
+      "construction_type": "frame",
+      "replacement_cost": 395000,
+      "wiring_update_year": null,
+      "plumbing_update_year": null,
+      "hvac_update_year": 2018,
+      "matched_address": "412 MAPLE RIDGE CT, COLUMBUS, OH 43220"
+    },
+    "flood": {
+      "zone": "X",
+      "sfha": false
+    },
+    "wildfire": {
+      "score": 5
+    },
+    "ppc": {
+      "ppc_class": 3
+    },
+    "wind_hail": {
+      "score": 20,
+      "coastal": false
+    },
+    "insurance_score": {
+      "band": "EXCELLENT"
+    }
+  },
+  "faults": {}
+}

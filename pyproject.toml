@@ -46,6 +46,9 @@ markers = [
 
 [tool.coverage.run]
 source = ["src/underwriting", "src/mock_vendors"]
+# The db package needs real Postgres, so it is tested by the integration job (tests/integration),
+# not by the unit coverage gate.
+omit = ["src/underwriting/db/*"]
 
 [tool.ruff]
 line-length = 100

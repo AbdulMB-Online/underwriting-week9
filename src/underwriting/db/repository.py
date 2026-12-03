@@ -1,0 +1,184 @@
+"""Case-record repository: optimistic versioning and re-request supersession (design.md 3a)."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from underwriting.db.tables import CaseRow, DecisionRow, ProviderResponseRow
+from underwriting.models import CaseState, CaseStatus, RawApplication
+
+
+class CaseNotFoundError(LookupError):
+    pass
+
+
+class StaleCaseError(RuntimeError):
+    """The case was saved by someone else since it was read."""
+
+
+class NotCurrentCaseError(RuntimeError):
+    """A superseded case is an audit record and can no longer be written."""
+
+
+@dataclass(frozen=True)
+class ProviderResponse:
+    provider: str
+    payload: Any
+    received_at: datetime
+
+
+def _to_state(row: CaseRow) -> CaseState:
+    return CaseState.model_validate(
+        {
+            "case_id": row.case_id,
+            "application_id": row.application_id,
+            "version": row.version,
+            "created_at": row.created_at,
+            "supersedes_case_id": row.supersedes_case_id,
+            "superseded_by_case_id": row.superseded_by_case_id,
+            "is_current": row.is_current,
+            "raw_application": row.raw_application,
+            "intake": row.intake,
+            "enrichment": row.enrichment,
+            "risk": row.risk,
+            "decision": row.decision,
+            "status": row.status,
+            "escalation_reason": row.escalation_reason,
+        }
+    )
+
+
+def _section(case: CaseState, name: str) -> dict[str, Any] | None:
+    value = getattr(case, name)
+    return None if value is None else value.model_dump(mode="json")
+
+
+class CaseRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = session_factory
+
+    async def create_case(self, application_id: str, raw_application: RawApplication) -> CaseState:
+        """Create a case. Any current case for the application is superseded in the same
+        transaction; its only changes are `is_current` and `superseded_by_case_id`."""
+        async with self._sessions() as session, session.begin():
+            previous_id = await session.scalar(
+                select(CaseRow.case_id)
+                .where(CaseRow.application_id == application_id, CaseRow.is_current)
+                .with_for_update()
+            )
+            new = CaseState(
+                application_id=application_id,
+                raw_application=raw_application,
+                supersedes_case_id=previous_id,
+            )
+            # Order matters: free the "one current" slot, insert, then link old -> new
+            # (the FK needs the new row to exist).
+            if previous_id is not None:
+                await session.execute(
+                    update(CaseRow).where(CaseRow.case_id == previous_id).values(is_current=False)
+                )
+            row = CaseRow(
+                case_id=new.case_id,
+                application_id=new.application_id,
+                version=new.version,
+                status=new.status.value,
+                supersedes_case_id=previous_id,
+                is_current=True,
+                raw_application=raw_application.model_dump(mode="json"),
+                created_at=new.created_at,
+                updated_at=new.created_at,
+            )
+            session.add(row)
+            await session.flush()
+            if previous_id is not None:
+                await session.execute(
+                    update(CaseRow)
+                    .where(CaseRow.case_id == previous_id)
+                    .values(superseded_by_case_id=new.case_id)
+                )
+            return new
+
+    async def get_case(self, case_id: UUID) -> CaseState | None:
+        async with self._sessions() as session:
+            row = await session.get(CaseRow, case_id)
+            return None if row is None else _to_state(row)
+
+    async def get_current_case(self, application_id: str) -> CaseState | None:
+        async with self._sessions() as session:
+            row = await session.scalar(
+                select(CaseRow).where(CaseRow.application_id == application_id, CaseRow.is_current)
+            )
+            return None if row is None else _to_state(row)
+
+    async def save_case(self, case: CaseState) -> CaseState:
+        """Write the case's sections and status if its version is still the stored one.
+
+        Bumps the version. Link fields are owned by `create_case` and are never written here.
+        """
+        async with self._sessions() as session, session.begin():
+            result = await session.execute(
+                update(CaseRow)
+                .where(
+                    CaseRow.case_id == case.case_id,
+                    CaseRow.version == case.version,
+                    CaseRow.is_current,
+                )
+                .values(
+                    version=CaseRow.version + 1,
+                    status=case.status.value,
+                    escalation_reason=case.escalation_reason,
+                    raw_application=case.raw_application.model_dump(mode="json"),
+                    intake=_section(case, "intake"),
+                    enrichment=_section(case, "enrichment"),
+                    risk=_section(case, "risk"),
+                    decision=_section(case, "decision"),
+                    updated_at=func.now(),
+                )
+                .returning(CaseRow)
+            )
+            row = result.scalar_one_or_none()
+            if row is None:
+                await self._explain_failed_save(session, case)
+            assert row is not None
+            if case.decision is not None and case.status is CaseStatus.DECIDED:
+                stmt = pg_insert(DecisionRow).values(
+                    case_id=case.case_id,
+                    outcome=case.decision.outcome.value,
+                    decision=case.decision.model_dump(mode="json"),
+                )
+                await session.execute(
+                    stmt.on_conflict_do_update(
+                        index_elements=[DecisionRow.case_id],
+                        set_={"outcome": stmt.excluded.outcome, "decision": stmt.excluded.decision},
+                    )
+                )
+            return _to_state(row)
+
+    @staticmethod
+    async def _explain_failed_save(session: AsyncSession, case: CaseState) -> None:
+        current = await session.get(CaseRow, case.case_id)
+        if current is None:
+            raise CaseNotFoundError(case.case_id)
+        if not current.is_current:
+            raise NotCurrentCaseError(f"case {case.case_id} has been superseded")
+        raise StaleCaseError(
+            f"case {case.case_id}: held version {case.version}, stored {current.version}"
+        )
+
+    async def add_provider_response(self, case_id: UUID, provider: str, payload: Any) -> None:
+        async with self._sessions() as session, session.begin():
+            session.add(ProviderResponseRow(case_id=case_id, provider=provider, payload=payload))
+
+    async def list_provider_responses(self, case_id: UUID) -> list[ProviderResponse]:
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(ProviderResponseRow)
+                .where(ProviderResponseRow.case_id == case_id)
+                .order_by(ProviderResponseRow.id)
+            )
+            return [ProviderResponse(r.provider, r.payload, r.received_at) for r in rows]

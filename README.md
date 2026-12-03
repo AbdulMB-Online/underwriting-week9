@@ -98,11 +98,3 @@ uv run make format     # auto-fix lint issues and format
 | `make integration` | tests marked `integration` (need Postgres) |
 | `make test` | lint + typecheck + unit (default in the container) |
 | `make check` | `test` + integration |
-
-## Configuration
-
-Settings are read from `UW_*` environment variables or a git-ignored `.env` file; see [.env.example](.env.example). Never commit real keys.
-
-## Development workflow
-
-TDD: write a failing test, make it pass, refactor. Branches and commits reference the Linear ticket id (`SAN-NN`).

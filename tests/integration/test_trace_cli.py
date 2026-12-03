@@ -38,8 +38,8 @@ def test_existing_case_without_spans_is_not_an_error(
     with psycopg.connect(_psycopg_dsn(cli_db), autocommit=True) as conn:
         conn.execute(
             "INSERT INTO cases (case_id, application_id, version, status, is_current,"
-            " raw_application) VALUES (%s, 'APP-CLI', 1, 'RECEIVED', true, '{}'::jsonb)",
-            (case_id,),
+            " raw_application) VALUES (%s, 'APP-CLI', 1, 'RECEIVED', true, %s::jsonb)",
+            (case_id, '{"application_id": "APP-CLI", "structured": {}, "notes": ""}'),
         )
         try:
             main([str(case_id)])

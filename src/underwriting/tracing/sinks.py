@@ -11,6 +11,9 @@ from underwriting.tracing.spans import SpanRecord, SpanStatus
 
 
 class SpanSink(Protocol):
+    """`spans_for_case` returns one case's spans oldest first: by `started_at`, ties in the
+    order they were written. `render_trace` keeps that order."""
+
     async def write(self, span: SpanRecord) -> None: ...
 
     async def spans_for_case(self, case_id: UUID) -> list[SpanRecord]: ...
@@ -24,7 +27,8 @@ class InMemorySpanSink:
         self._spans.append(span)
 
     async def spans_for_case(self, case_id: UUID) -> list[SpanRecord]:
-        return [s for s in self._spans if s.case_id == case_id]
+        own = [s for s in self._spans if s.case_id == case_id]
+        return sorted(own, key=lambda s: s.started_at)  # stable: ties keep write order
 
 
 class PostgresSpanSink:

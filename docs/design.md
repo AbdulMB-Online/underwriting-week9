@@ -99,6 +99,14 @@ Enrichment does not read `raw_application`, and risk scoring does not read vendo
 
 Tracing is a separate concern from state (section 2, point 5). For every agent call we record: agent name, input received, output produced, start time and duration, and token usage. Traces go to LangSmith and to a local `trace_spans` table keyed by `case_id`. The two are linked by `case_id` only, and cost and latency analysis reads `trace_spans`.
 
+**What a span holds.** One span per agent step attempt: `case_id`, agent name, input, output, start time, duration, input and output tokens, `status` (`ok` or `error`), `attempt` and `error`. A retry is a new span with the next `attempt`. A failed attempt keeps the tokens it spent, even when the model answered but the output failed validation, so cost per case is not under-reported.
+
+**Decision: inputs and outputs are stored in full; error text is truncated.** The lab requires the trace to show what each agent received and produced, so applicant data appears in `trace_spans.input` and `output`, and in LangSmith when it is enabled. We accept this because the synthetic applications contain no real personal data, and `trace_spans` sits in the same database as the case record, with the same access. Exception messages are different: validation and provider errors can quote the offending payload, and nothing needs them in full, so `error` is cut to 500 characters.
+
+**LangSmith is opt-in.** It sends nothing unless `LANGSMITH_TRACING` is set, and CI and the unit and integration tests leave it off. A LangSmith or sink failure is logged and never fails a step: a bad trace must not corrupt or block the case (section 2, point 5).
+
+**Before real applicant data.** Storing full inputs and outputs, and exporting them to LangSmith, would need redaction of personal fields, a retention period for `trace_spans`, and a data-processing agreement with LangSmith. This design does not include them.
+
 ## 6. Failure and resume
 
 - The checkpointer snapshots state after every node, so a crash restarts from the last completed stage, not from scratch.

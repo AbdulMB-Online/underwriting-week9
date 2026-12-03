@@ -38,8 +38,8 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 ## Contracts and LLM layer
 
 - `underwriting.models`: strict Pydantic contracts (unknown fields rejected). `CaseState` is the case record; `Decision.outcome` is exactly `APPROVE`, `DENY` or `REFER_HUMAN`. `ESCALATED` is a case status only, and requires `escalation_reason` (and carries no decision).
-- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` / `LLMSchemaError`).
-- `config/pricing.yaml`: per-token prices, **left empty on purpose**. Fill in `input_per_million_tokens` and `output_per_million_tokens`; cost calculation raises until you do.
+- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
+- `config/pricing.yaml`: per-token prices in USD per million tokens, supplied by the project owner (never guessed). Cost calculation raises `PricingNotConfiguredError` if either price is blank. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
 - Live calls need `UW_FOUNDRY_ENDPOINT` and `UW_FOUNDRY_API_KEY` (see `.env.example`); unit tests never call the network.
 
 ## Quickstart (Docker)

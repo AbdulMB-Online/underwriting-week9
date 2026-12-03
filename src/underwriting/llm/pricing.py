@@ -5,9 +5,11 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
+from underwriting.config import Settings
 from underwriting.llm.client import TokenUsage
 
-DEFAULT_PRICING_PATH = Path("config/pricing.yaml")
+# repo root = src/underwriting/llm/pricing.py -> parents[3]; override with UW_PRICING_PATH
+DEFAULT_PRICING_PATH = Path(__file__).resolve().parents[3] / "config" / "pricing.yaml"
 
 
 class PricingNotConfiguredError(RuntimeError):
@@ -37,6 +39,8 @@ class Pricing(BaseModel):
         ) / 1_000_000
 
 
-def load_pricing(path: Path = DEFAULT_PRICING_PATH) -> Pricing:
-    data = yaml.safe_load(path.read_text())
+def load_pricing(path: Path | None = None) -> Pricing:
+    """Load prices from `path`, else UW_PRICING_PATH, else the repo's config/pricing.yaml."""
+    resolved = path or Settings().pricing_path or DEFAULT_PRICING_PATH
+    data = yaml.safe_load(resolved.read_text())
     return Pricing.model_validate(data)

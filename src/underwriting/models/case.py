@@ -23,6 +23,22 @@ class CaseStatus(StrEnum):
     ESCALATED = "ESCALATED"
 
 
+# Pipeline order of the happy path; ESCALATED is outside it (partial results are allowed).
+_ORDER = {
+    CaseStatus.RECEIVED: 0,
+    CaseStatus.INTAKE_DONE: 1,
+    CaseStatus.ENRICHED: 2,
+    CaseStatus.SCORED: 3,
+    CaseStatus.DECIDED: 4,
+    CaseStatus.ESCALATED: -1,
+}
+_REQUIRED_SECTIONS = [
+    (CaseStatus.INTAKE_DONE, "intake"),
+    (CaseStatus.ENRICHED, "enrichment"),
+    (CaseStatus.SCORED, "risk"),
+]
+
+
 class CaseState(Contract):
     case_id: UUID = Field(default_factory=uuid4)
     application_id: str
@@ -54,6 +70,13 @@ class CaseState(Contract):
             raise ValueError("a DECIDED case must have a decision")
         if self.status is CaseStatus.ESCALATED and self.decision is not None:
             raise ValueError("an ESCALATED case must not carry a decision")
+        # (ESCALATED + decision was rejected above with its own message)
+        if self.decision is not None and self.status is not CaseStatus.DECIDED:
+            raise ValueError("only a DECIDED case may carry a decision")
+
+        for status, section in _REQUIRED_SECTIONS:
+            if _ORDER[self.status] >= _ORDER[status] and getattr(self, section) is None:
+                raise ValueError(f"status {self.status} requires the {section} section")
 
         if self.raw_application.application_id != self.application_id:
             raise ValueError("raw_application.application_id must match application_id")
@@ -61,4 +84,11 @@ class CaseState(Contract):
             raise ValueError("a case cannot supersede itself")
         if self.superseded_by_case_id is not None and self.is_current:
             raise ValueError("a superseded case cannot be current")
+        if not self.is_current and self.superseded_by_case_id is None:
+            raise ValueError("a non-current case must name superseded_by_case_id")
+        if (
+            self.supersedes_case_id is not None
+            and self.supersedes_case_id == self.superseded_by_case_id
+        ):
+            raise ValueError("predecessor and successor cannot be the same case")
         return self

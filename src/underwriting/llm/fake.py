@@ -68,7 +68,10 @@ class FakeLLM:
             if isinstance(item, output_model):
                 parsed = item
             elif isinstance(item, BaseModel):
-                parsed = output_model.model_validate(item.model_dump())
+                raise AssertionError(
+                    f"script entry is a {type(item).__name__}, but {output_model.__name__} "
+                    "was requested; script a dict to test schema mismatch"
+                )
             else:
                 parsed = output_model.model_validate(item)
         except ValidationError as exc:

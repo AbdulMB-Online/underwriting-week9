@@ -72,7 +72,9 @@ def write_trace_file(
     header.append("")
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{scenario.application_id}.txt"
-    path.write_text("\n".join(header) + render_trace(case.case_id, spans, full=True))
+    path.write_text(
+        "\n".join(header) + render_trace(case.case_id, spans, full=True), encoding="utf-8"
+    )
     return path
 
 

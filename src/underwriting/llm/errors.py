@@ -1,10 +1,20 @@
 """LLM error taxonomy. `retryable` drives the retry-then-escalate policy (ticket [17])."""
 
+from underwriting.llm.client import TokenUsage
+
 
 class LLMError(Exception):
-    """Base class. Non-retryable by default (e.g. auth or bad request)."""
+    """Base class. Non-retryable by default (e.g. auth or bad request).
+
+    `usage` is set when the model did answer but the answer was unusable, so tracing and cost
+    analysis still count the tokens that were spent.
+    """
 
     retryable: bool = False
+
+    def __init__(self, *args: object, usage: TokenUsage | None = None) -> None:
+        super().__init__(*args)
+        self.usage = usage
 
 
 class LLMTransientError(LLMError):

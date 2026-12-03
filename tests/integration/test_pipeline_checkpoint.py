@@ -37,9 +37,12 @@ async def test_checkpoint_is_written_and_readable_by_a_fresh_graph(
     async with open_checkpointer(test_db_url) as saver:
         snapshot = await _graph(saver, session_factory).aget_state(thread_config(case.case_id))
         restored = CaseState.model_validate(snapshot.values)
-        history = [s async for s in _graph(saver, session_factory).aget_state_history(
-            thread_config(case.case_id)
-        )]
+        history = [
+            s
+            async for s in _graph(saver, session_factory).aget_state_history(
+                thread_config(case.case_id)
+            )
+        ]
 
     assert restored.case_id == case.case_id
     assert restored.status is CaseStatus.ENRICHED

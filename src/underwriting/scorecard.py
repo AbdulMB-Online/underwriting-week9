@@ -1,0 +1,210 @@
+"""Deterministic, versioned scorecard (config/scorecard.yaml). No LLM involvement.
+
+`Scorecard.score` turns the normalized application and enriched profile into per-factor
+points and referral triggers. The same inputs and scorecard version always give the same result.
+"""
+
+from pathlib import Path
+
+import yaml
+from pydantic import Field
+
+from underwriting.models.base import Contract
+from underwriting.models.enrichment import EnrichedProfile
+from underwriting.models.intake import NormalizedApplication, Occupancy, PriorClaim
+from underwriting.models.risk import ReferralTrigger, RiskTier
+
+# repo root = src/underwriting/scorecard.py -> parents[2]
+DEFAULT_SCORECARD_PATH = Path(__file__).resolve().parents[2] / "config" / "scorecard.yaml"
+
+
+class Band(Contract):
+    min: int
+    points: int
+
+
+class ClaimRules(Contract):
+    per_claim: int
+    large_claim_threshold: int
+    large_claim_extra: int
+    undisclosed_per_claim: int
+
+
+class TierRule(Contract):
+    min: int
+    tier: RiskTier
+
+
+class Bands(Contract):
+    year_built: list[Band]
+    roof_age: list[Band]
+    wildfire: list[Band]
+    ppc_class: list[Band]
+    wind_hail: list[Band]
+
+
+class FactorScore(Contract):
+    factor: str
+    points: int
+    detail: str
+
+
+class ScorecardResult(Contract):
+    """Deterministic output: factor points (before any LLM adjustment) plus triggers."""
+
+    factors: list[FactorScore]
+    triggers: list[ReferralTrigger] = Field(default_factory=list)
+
+    @property
+    def base_score(self) -> int:
+        return sum(f.points for f in self.factors)
+
+
+class Scorecard(Contract):
+    version: str
+    max_adjustment: int = Field(ge=0)
+    unknown_penalty: int
+    default_flood_points: int
+    default_insurance_score_points: int
+    bands: Bands
+    wind_hail_coastal_points: int
+    flood_zone: dict[str, int]
+    hard_stop_flood_zones: list[str]
+    insurance_score: dict[str, int]
+    occupancy: dict[Occupancy, int]
+    hard_stop_occupancy: list[Occupancy]
+    claims: ClaimRules
+    tiers: list[TierRule]
+
+    def tier_for(self, score: int) -> RiskTier:
+        for rule in sorted(self.tiers, key=lambda r: r.min, reverse=True):
+            if score >= rule.min:
+                return rule.tier
+        return min(self.tiers, key=lambda r: r.min).tier
+
+    def score(self, app: NormalizedApplication, profile: EnrichedProfile) -> ScorecardResult:
+        factors: list[FactorScore] = []
+        triggers: list[ReferralTrigger] = []
+
+        def add(factor: str, points: int, detail: str) -> None:
+            factors.append(FactorScore(factor=factor, points=points, detail=detail))
+
+        prop = app.property
+        add("year_built", *self._band(self.bands.year_built, prop.year_built, "year built"))
+
+        roofs = [a for a in (prop.roof_age_years, profile.vendor_roof_age_years) if a is not None]
+        add("roof_age", *self._band(self.bands.roof_age, max(roofs) if roofs else None, "roof age"))
+
+        zone = profile.flood_zone.upper() if profile.flood_zone else None
+        if zone is None:
+            add("flood_zone", 0, "flood zone unknown")
+        else:
+            pts = self.flood_zone.get(zone, self.default_flood_points)
+            add("flood_zone", pts, f"flood zone {zone}")
+            if zone in self.hard_stop_flood_zones:
+                triggers.append(
+                    ReferralTrigger(
+                        code="FLOOD_VELOCITY_ZONE",
+                        description=f"Property is in FEMA flood zone {zone}.",
+                        hard_stop=True,
+                    )
+                )
+
+        add("wildfire", *self._band(self.bands.wildfire, profile.wildfire_score, "wildfire score"))
+        add("ppc_class", *self._band(self.bands.ppc_class, profile.ppc_class, "PPC class"))
+
+        wind_pts, wind_detail = self._band(
+            self.bands.wind_hail, profile.wind_hail_score, "wind/hail score"
+        )
+        if profile.wind_hail_coastal:
+            wind_pts += self.wind_hail_coastal_points
+            wind_detail += ", coastal"
+        add("wind_hail", wind_pts, wind_detail)
+
+        band = profile.insurance_score_band
+        if band is None:
+            add("insurance_score", 0, "insurance score unknown")
+        else:
+            default = self.default_insurance_score_points
+            add(
+                "insurance_score",
+                self.insurance_score.get(band.upper(), default),
+                f"insurance score {band}",
+            )
+
+        prior, undisclosed = self._claims(app, profile)
+        rules = self.claims
+        claim_pts = sum(
+            rules.per_claim
+            + (rules.large_claim_extra if c.amount > rules.large_claim_threshold else 0)
+            for c in prior
+        )
+        add("prior_claims", claim_pts, f"{len(prior)} prior claim(s)")
+        add(
+            "undisclosed_claims",
+            rules.undisclosed_per_claim * len(undisclosed),
+            f"{len(undisclosed)} vendor claim(s) not on the application",
+        )
+        if undisclosed:
+            listing = ", ".join(f"{c.year} {c.peril} ${c.amount:,}" for c in undisclosed)
+            triggers.append(
+                ReferralTrigger(
+                    code="UNDISCLOSED_CLAIM",
+                    description=f"Vendor claim(s) not on the application: {listing}.",
+                )
+            )
+
+        add("occupancy", self.occupancy.get(prop.occupancy, 0), f"occupancy {prop.occupancy}")
+        if prop.occupancy in self.hard_stop_occupancy:
+            triggers.append(
+                ReferralTrigger(
+                    code=f"{prop.occupancy.value}_OCCUPANCY",
+                    description=f"Property occupancy is {prop.occupancy.value}.",
+                    hard_stop=True,
+                )
+            )
+
+        gaps = len(profile.data_gaps)
+        add("data_gaps", gaps * self.unknown_penalty, f"{gaps} vendor data gap(s)")
+
+        rc = profile.replacement_cost
+        if rc is not None and app.coverage.dwelling_limit > rc:
+            triggers.append(
+                ReferralTrigger(
+                    code="COVERAGE_EXCEEDS_REPLACEMENT_COST",
+                    description=(
+                        f"Dwelling limit ${app.coverage.dwelling_limit:,} is above the "
+                        f"estimated replacement cost ${rc:,}."
+                    ),
+                )
+            )
+        return ScorecardResult(factors=factors, triggers=triggers)
+
+    @staticmethod
+    def _band(bands: list[Band], value: int | None, label: str) -> tuple[int, str]:
+        if value is None:
+            return 0, f"{label} unknown"
+        for b in sorted(bands, key=lambda b: b.min, reverse=True):
+            if value >= b.min:
+                return b.points, f"{label} {value}"
+        return 0, f"{label} {value}"
+
+    @staticmethod
+    def _claims(
+        app: NormalizedApplication, profile: EnrichedProfile
+    ) -> tuple[list[PriorClaim], list[PriorClaim]]:
+        """(all known claims, vendor claims missing from the application)."""
+
+        def key(c: PriorClaim) -> tuple[int, str]:
+            return c.year, c.peril.strip().upper()
+
+        disclosed = {key(c) for c in app.self_disclosed_claims}
+        vendor = {key(c) for c in profile.vendor_claims}
+        undisclosed = [c for c in profile.vendor_claims if key(c) not in disclosed]
+        extra = [c for c in app.self_disclosed_claims if key(c) not in vendor]
+        return [*profile.vendor_claims, *extra], undisclosed
+
+
+def load_scorecard(path: Path | None = None) -> Scorecard:
+    """Load the scorecard from `path`, else the repo's config/scorecard.yaml."""
+    return Scorecard.model_validate(yaml.safe_load((path or DEFAULT_SCORECARD_PATH).read_text()))

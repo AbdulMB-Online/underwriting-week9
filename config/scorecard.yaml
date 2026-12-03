@@ -1,0 +1,76 @@
+# Underwriting scorecard for HO-3 risk scoring. Higher score = higher risk (0-1000).
+# Versioned and auditable: change `version` whenever any number below changes.
+version: "1.0.0"
+max_adjustment: 50          # the LLM may propose at most +/- this many points, always flagged
+unknown_penalty: 30         # points per vendor data gap
+default_flood_points: 50    # flood zone not listed below
+default_insurance_score_points: 70
+
+# First band whose `min` is <= the value applies.
+bands:
+  year_built:
+    - {min: 2000, points: 0}
+    - {min: 1980, points: 30}
+    - {min: 1960, points: 70}
+    - {min: 0, points: 110}
+  roof_age:
+    - {min: 21, points: 160}
+    - {min: 16, points: 90}
+    - {min: 11, points: 40}
+    - {min: 0, points: 0}
+  wildfire:
+    - {min: 75, points: 180}
+    - {min: 50, points: 100}
+    - {min: 25, points: 40}
+    - {min: 0, points: 0}
+  ppc_class:
+    - {min: 10, points: 160}
+    - {min: 9, points: 110}
+    - {min: 7, points: 70}
+    - {min: 5, points: 30}
+    - {min: 1, points: 0}
+  wind_hail:
+    - {min: 80, points: 140}
+    - {min: 60, points: 80}
+    - {min: 30, points: 30}
+    - {min: 0, points: 0}
+
+wind_hail_coastal_points: 60
+
+flood_zone:
+  X: 0
+  B: 0
+  C: 0
+  A: 150
+  AE: 150
+  AH: 150
+  AO: 150
+  V: 250
+  VE: 250
+hard_stop_flood_zones: [V, VE]
+
+insurance_score:
+  EXCELLENT: 0
+  GOOD: 20
+  FAIR: 70
+  POOR: 140
+
+occupancy:
+  OWNER_OCCUPIED: 0
+  SECONDARY: 60
+  RENTAL: 80
+  VACANT: 200
+hard_stop_occupancy: [VACANT]
+
+claims:
+  per_claim: 60
+  large_claim_threshold: 25000
+  large_claim_extra: 40
+  undisclosed_per_claim: 80
+
+# A tier applies from its `min` score up.
+tiers:
+  - {min: 600, tier: SEVERE}
+  - {min: 400, tier: HIGH}
+  - {min: 200, tier: MODERATE}
+  - {min: 0, tier: LOW}

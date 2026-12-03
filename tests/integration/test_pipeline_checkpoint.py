@@ -6,7 +6,7 @@ from langgraph.checkpoint.serde import jsonplus
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from mock_vendors.app import create_app
-from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RISK_OUT
+from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RECOMMENDATION_OUT, RISK_OUT
 from underwriting.db.checkpointer import open_checkpointer, thread_config
 from underwriting.llm import FakeLLM
 from underwriting.models import CaseState, CaseStatus
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.integration
 def _graph(saver, session_factory: async_sessionmaker[AsyncSession]):
     http = httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://v")
     return build_graph(
-        llm=FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT]),
+        llm=FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT]),
         providers=VendorClients(http, max_attempts=1, retry_backoff_s=0),
         tracer=Tracer(PostgresSpanSink(session_factory)),
         checkpointer=saver,
@@ -46,15 +46,16 @@ async def test_checkpoint_is_written_and_readable_by_a_fresh_graph(
         ]
 
     assert restored.case_id == case.case_id
-    assert restored.status is CaseStatus.SCORED
+    assert restored.status is CaseStatus.DECIDED
     assert restored.intake is not None and restored.enrichment is not None
-    assert restored.risk is not None
-    assert len(history) >= 4  # input, after intake, after enrichment, after risk
+    assert restored.risk is not None and restored.decision is not None
+    assert len(history) >= 5  # input, then after each of the four nodes
     spans = await PostgresSpanSink(session_factory).spans_for_case(case.case_id)
     assert [s.agent_name for s in spans] == [
         "intake_agent",
         "enrichment_agent",
         "risk_scoring_agent",
+        "recommendation_agent",
     ]
 
 

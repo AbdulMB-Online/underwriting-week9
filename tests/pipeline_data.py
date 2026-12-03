@@ -56,3 +56,10 @@ RISK_OUT = {
     "summary": "Undisclosed 2023 water claim drives the risk.",
     "adjustment": None,
 }
+RECOMMENDATION_OUT = {
+    "outcome": "APPROVE",
+    "rationale": "Low risk score; the one undisclosed claim is handled by a condition.",
+    "reasons": ["Risk score 180 is in the LOW tier"],
+    "conditions": ["Applicant to confirm the 2023 water claim in writing"],
+    "adverse_action_codes": [],
+}

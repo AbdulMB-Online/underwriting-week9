@@ -14,6 +14,7 @@ from langgraph.types import Checkpointer
 
 from underwriting.agents.enrichment import enrichment_agent
 from underwriting.agents.intake import intake_agent
+from underwriting.agents.recommendation import recommendation_agent
 from underwriting.agents.risk import risk_scoring_agent
 from underwriting.db.checkpointer import thread_config
 from underwriting.llm import LLMClient
@@ -77,14 +78,35 @@ def build_graph(
             span.set_output(result)
         return {"risk": result, "status": CaseStatus.SCORED}
 
+    async def recommendation_node(state: CaseState) -> dict[str, Any]:
+        async with tracer.span(
+            state.case_id,
+            "recommendation_agent",
+            input={
+                "intake": state.intake,
+                "enrichment": state.enrichment,
+                "risk": state.risk,
+            },
+            application_id=state.application_id,
+        ) as span:
+            if state.intake is None or state.enrichment is None or state.risk is None:
+                raise ValueError("recommendation needs the intake, enrichment and risk results")
+            result = await recommendation_agent(
+                state.intake, state.enrichment, state.risk, span.wrap(llm)
+            )
+            span.set_output(result)
+        return {"decision": result, "status": CaseStatus.DECIDED}
+
     builder = StateGraph(CaseState)
     builder.add_node("intake", intake_node)
     builder.add_node("enrichment", enrichment_node)
     builder.add_node("risk", risk_node)
+    builder.add_node("recommendation", recommendation_node)
     builder.add_edge(START, "intake")
     builder.add_edge("intake", "enrichment")
     builder.add_edge("enrichment", "risk")
-    builder.add_edge("risk", END)
+    builder.add_edge("risk", "recommendation")
+    builder.add_edge("recommendation", END)
     return builder.compile(checkpointer=checkpointer)
 
 

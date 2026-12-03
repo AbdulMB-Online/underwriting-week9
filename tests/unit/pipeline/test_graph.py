@@ -1,4 +1,4 @@
-"""Four-node pipeline (intake -> enrichment -> risk -> recommendation): shared-state handoff, traced per node.
+"""Four-node pipeline (intake -> enrichment -> risk -> recommendation): shared state, traced.
 
 FakeLLM + the mock vendor app over ASGI + in-memory spans: no DB, no network.
 """

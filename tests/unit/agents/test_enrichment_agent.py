@@ -247,3 +247,48 @@ async def test_text_cannot_close_the_data_delimiters() -> None:
     prompt = llm.calls[0].prompt
     assert prompt.count("</application>") == 1
     assert prompt.count("</vendor_data>") == 1
+
+
+def _app_disclosing(amount: int) -> NormalizedApplication:
+    disclosed = {"year": 2023, "peril": "Water", "amount": amount}
+    return NormalizedApplication.model_validate(
+        {**APP.model_dump(mode="json"), "self_disclosed_claims": [disclosed]}
+    )
+
+
+async def test_understated_claim_amount_is_flagged() -> None:
+    out = await enrichment_agent(_app_disclosing(5000), _llm(), _providers())
+
+    amount = [d for d in out.profile.discrepancies if d.field == "claim_amount"]
+    assert len(amount) == 1
+    assert "5,000" in (amount[0].self_reported or "")
+    assert "31,000" in (amount[0].vendor_value or "")
+    assert "claims" not in [d.field for d in out.profile.discrepancies]  # it was disclosed
+
+
+@pytest.mark.parametrize("amount", [31000, 30000, 36000])
+async def test_claim_amount_within_tolerance_is_not_flagged(amount: int) -> None:
+    out = await enrichment_agent(_app_disclosing(amount), _llm(), _providers())
+
+    assert out.profile.discrepancies == []
+
+
+async def test_disclosed_claim_with_zero_amount_is_flagged_as_not_disclosed() -> None:
+    out = await enrichment_agent(_app_disclosing(0), _llm(), _providers())
+
+    amount = [d for d in out.profile.discrepancies if d.field == "claim_amount"]
+    assert len(amount) == 1
+    assert "not disclosed" in amount[0].resolution.lower()
+
+
+async def test_llm_reported_claim_amount_is_not_duplicated() -> None:
+    reported = {
+        "field": "claim_amount",
+        "self_reported": "$5,000",
+        "vendor_value": "$31,000",
+        "resolution": "Use vendor.",
+    }
+
+    out = await enrichment_agent(_app_disclosing(5000), _llm(reported), _providers())
+
+    assert [d.field for d in out.profile.discrepancies] == ["claim_amount"]

@@ -50,6 +50,8 @@ _GAP_FIELDS = {
     "insurance_score": ("insurance_score_band",),
 }
 _ROOF_AGE_TOLERANCE_YEARS = 2
+# A disclosed claim amount may differ from the vendor's by this fraction before it is flagged.
+_CLAIM_AMOUNT_TOLERANCE = 0.2
 
 
 def _ref(application_id: str, source: str) -> str:
@@ -177,6 +179,39 @@ def _reports_roof(found: list[Discrepancy]) -> bool:
     return any("roof" in _norm(d.field) for d in found)
 
 
+def _reports_claim_amount(found: list[Discrepancy]) -> bool:
+    return any(_norm(d.field) in {"claimamount", "claimamounts", "amount"} for d in found)
+
+
+def _amount_discrepancy(app: NormalizedApplication, profile: EnrichedProfile) -> Discrepancy | None:
+    """Disclosed claims that match a vendor claim but state a different (or no) amount."""
+    pairs = [
+        (d, c)
+        for c in profile.vendor_claims
+        for d in app.self_disclosed_claims
+        if _same_claim(d, c)
+    ]
+    unknown = [(d, c) for d, c in pairs if d.amount == 0 and c.amount > 0]
+    off = [
+        (d, c)
+        for d, c in pairs
+        if d.amount > 0 and abs(d.amount - c.amount) > _CLAIM_AMOUNT_TOLERANCE * c.amount
+    ]
+    flagged = unknown + off
+    if not flagged:
+        return None
+    return Discrepancy(
+        field="claim_amount",
+        self_reported=", ".join(f"{d.year} {d.peril} ${d.amount:,}" for d, _ in flagged),
+        vendor_value=", ".join(f"{c.year} {c.peril} ${c.amount:,}" for _, c in flagged),
+        resolution=(
+            "Claim amount not disclosed by applicant; rely on the vendor amount."
+            if unknown and not off
+            else "Disclosed claim amount differs from the vendor record; rely on the vendor amount."
+        ),
+    )
+
+
 def _same_claim(disclosed: PriorClaim, vendor: PriorClaim) -> bool:
     a, b = disclosed.peril.strip().upper(), vendor.peril.strip().upper()
     return disclosed.year == vendor.year and bool(a) and bool(b) and (a in b or b in a)
@@ -203,6 +238,10 @@ def _backstop(
                 resolution="Vendor claims not disclosed by applicant; rely on the vendor record.",
             )
         )
+
+    amount = _amount_discrepancy(app, profile)
+    if clue_ok and amount and not _reports_claim_amount(found):
+        found.append(amount)
 
     reported, vendor = app.property.roof_age_years, profile.vendor_roof_age_years
     if (

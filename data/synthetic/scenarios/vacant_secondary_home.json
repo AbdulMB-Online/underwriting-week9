@@ -1,8 +1,8 @@
 {
   "key": "vacant_secondary_home",
   "application_id": "APP-VACANT-SECONDARY-HOME",
-  "description": "Vacant dwelling: outside HO-3 eligibility, deny (offer DP-3).",
-  "expected_outcome": "DENY",
+  "description": "Vacant dwelling: a hard stop outside normal HO-3 eligibility; refer to an underwriter (DP-3 may be offered).",
+  "expected_outcome": "REFER_HUMAN",
   "application": {
     "application_id": "APP-VACANT-SECONDARY-HOME",
     "structured": {

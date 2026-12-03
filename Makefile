@@ -1,4 +1,4 @@
-.PHONY: lint format typecheck test unit integration check docker-test up down mock-vendors
+.PHONY: lint format typecheck test unit integration check docker-test up down mock-vendors live-traces
 
 lint:
 	ruff check .
@@ -35,3 +35,7 @@ down:
 # run the mock vendor service locally on :8001
 mock-vendors:
 	uvicorn mock_vendors.app:app --port 8001 --reload
+
+# live run: approve/refer/deny through Foundry, traces to docs/traces/ (needs UW_FOUNDRY_* and Postgres)
+live-traces:
+	python -m underwriting.run_cases approve refer deny --out docs/traces

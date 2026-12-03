@@ -1,8 +1,8 @@
 {
   "key": "wildfire_zone",
   "application_id": "APP-WILDFIRE-ZONE",
-  "description": "Very high wildfire score with wood shake roof and poor protection: deny.",
-  "expected_outcome": "DENY",
+  "description": "Very high wildfire score with wood shake roof and weak fire protection, rest of the profile clean: too concentrated to approve, not clear enough to deny; refer.",
+  "expected_outcome": "REFER_HUMAN",
   "application": {
     "application_id": "APP-WILDFIRE-ZONE",
     "structured": {

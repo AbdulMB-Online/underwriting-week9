@@ -1,0 +1,530 @@
+Application: APP-OLD-ROOF  (old_roof)
+Scenario:    24-year-old asphalt roof: require inspection / roof surfacing schedule.
+expected: REFER_HUMAN
+actual:   REFER_HUMAN
+Trace for case afb91aac-3367-4aa2-9d36-bd68606222dc
+4 spans, 11431 ms, 7413 tokens in / 2660 out
+
+1. intake_agent  [ok   ]  attempt 1  4045 ms  tokens 3048 in / 703 out
+     started: 2026-12-03T20:04:12.342476+00:00
+     input:   {
+           "notes": "Original roof, owner reports no leaks.",
+           "structured": {
+             "coverage": {
+               "deductible": 1000,
+               "dwelling_limit": 380000,
+               "wind_hail_deductible_pct": 1.0
+             },
+             "property": {
+               "address": {
+                 "city": "Columbus",
+                 "state": "OH",
+                 "street": "412 Maple Ridge Dr",
+                 "zip_code": "43215"
+               },
+               "occupancy": "OWNER_OCCUPIED",
+               "year_built": 1992,
+               "square_feet": 2100,
+               "roof_material": "asphalt shingle",
+               "roof_age_years": 24,
+               "construction_type": "frame"
+             },
+             "applicant": {
+               "email": "jordan.rivera@example.com",
+               "full_name": "Jordan Rivera",
+               "date_of_birth": "1985-04-12"
+             },
+             "prior_insurance": {
+               "carrier": "Northfield Mutual",
+               "lapse_days": 0
+             },
+             "self_disclosed_claims": []
+           },
+           "application_id": "APP-OLD-ROOF"
+         }
+     output:  {
+           "issues": [
+             {
+               "field": "property.roof_age_years",
+               "message": "Notes say this is the original roof, but the house was built in 1992. An original roof would be about 33 years old, not the 24 years stated. The structured value (24) was kept. Please confirm the actual roof age or installation year.",
+               "severity": "WARNING"
+             },
+             {
+               "field": "property.roof_age_years",
+               "message": "The asphalt shingle roof is 24 or more years old, which is at or past its typical service life. A roof inspection or replacement confirmation may be needed for underwriting. The owner reports no leaks, but this has not been verified.",
+               "severity": "WARNING"
+             }
+           ],
+           "application": {
+             "coverage": {
+               "deductible": 1000,
+               "dwelling_limit": 380000,
+               "wind_hail_deductible_pct": 1.0
+             },
+             "property": {
+               "address": {
+                 "city": "Columbus",
+                 "state": "OH",
+                 "street": "412 Maple Ridge Dr",
+                 "zip_code": "43215"
+               },
+               "occupancy": "OWNER_OCCUPIED",
+               "year_built": 1992,
+               "square_feet": 2100,
+               "roof_material": "asphalt shingle",
+               "roof_age_years": 24,
+               "construction_type": "frame"
+             },
+             "applicant": {
+               "email": "jordan.rivera@example.com",
+               "full_name": "Jordan Rivera",
+               "date_of_birth": "1985-04-12"
+             },
+             "application_id": "APP-OLD-ROOF",
+             "prior_insurance": {
+               "carrier": "Northfield Mutual",
+               "lapse_days": 0
+             },
+             "self_disclosed_claims": []
+           },
+           "completeness": 1.0
+         }
+
+2. enrichment_agent  [ok   ]  attempt 1  1172 ms  tokens 1472 in / 264 out
+     started: 2026-12-03T20:04:16.399420+00:00
+     input:   {
+           "coverage": {
+             "deductible": 1000,
+             "dwelling_limit": 380000,
+             "wind_hail_deductible_pct": 1.0
+           },
+           "property": {
+             "address": {
+               "city": "Columbus",
+               "state": "OH",
+               "street": "412 Maple Ridge Dr",
+               "zip_code": "43215"
+             },
+             "occupancy": "OWNER_OCCUPIED",
+             "year_built": 1992,
+             "square_feet": 2100,
+             "roof_material": "asphalt shingle",
+             "roof_age_years": 24,
+             "construction_type": "frame"
+           },
+           "applicant": {
+             "email": "jordan.rivera@example.com",
+             "full_name": "Jordan Rivera",
+             "date_of_birth": "1985-04-12"
+           },
+           "application_id": "APP-OLD-ROOF",
+           "prior_insurance": {
+             "carrier": "Northfield Mutual",
+             "lapse_days": 0
+           },
+           "self_disclosed_claims": []
+         }
+     output:  {
+           "data_gaps": [],
+           "ppc_class": 3,
+           "flood_zone": "X",
+           "provenance": [
+             {
+               "source": "clue",
+               "status": "OK",
+               "latency_ms": 1.0435420263092965,
+               "response_ref": "APP-OLD-ROOF:clue"
+             },
+             {
+               "source": "property",
+               "status": "OK",
+               "latency_ms": 0.5858750082552433,
+               "response_ref": "APP-OLD-ROOF:property"
+             },
+             {
+               "source": "flood",
+               "status": "OK",
+               "latency_ms": 0.4762080207001418,
+               "response_ref": "APP-OLD-ROOF:flood"
+             },
+             {
+               "source": "wildfire",
+               "status": "OK",
+               "latency_ms": 0.40020799497142434,
+               "response_ref": "APP-OLD-ROOF:wildfire"
+             },
+             {
+               "source": "ppc",
+               "status": "OK",
+               "latency_ms": 0.36987499333918095,
+               "response_ref": "APP-OLD-ROOF:ppc"
+             },
+             {
+               "source": "wind_hail",
+               "status": "OK",
+               "latency_ms": 0.3577090101316571,
+               "response_ref": "APP-OLD-ROOF:wind_hail"
+             },
+             {
+               "source": "insurance_score",
+               "status": "OK",
+               "latency_ms": 0.34304201835766435,
+               "response_ref": "APP-OLD-ROOF:insurance_score"
+             }
+           ],
+           "discrepancies": [],
+           "vendor_claims": [],
+           "wildfire_score": 5,
+           "wind_hail_score": 20,
+           "replacement_cost": 395000,
+           "wind_hail_coastal": false,
+           "insurance_score_band": "EXCELLENT",
+           "vendor_roof_age_years": 24
+         }
+
+3. risk_scoring_agent  [ok   ]  attempt 1  3525 ms  tokens 1382 in / 996 out
+     started: 2026-12-03T20:04:17.582032+00:00
+     input:   {
+           "enrichment": {
+             "data_gaps": [],
+             "ppc_class": 3,
+             "flood_zone": "X",
+             "provenance": [
+               {
+                 "source": "clue",
+                 "status": "OK",
+                 "latency_ms": 1.0435420263092965,
+                 "response_ref": "APP-OLD-ROOF:clue"
+               },
+               {
+                 "source": "property",
+                 "status": "OK",
+                 "latency_ms": 0.5858750082552433,
+                 "response_ref": "APP-OLD-ROOF:property"
+               },
+               {
+                 "source": "flood",
+                 "status": "OK",
+                 "latency_ms": 0.4762080207001418,
+                 "response_ref": "APP-OLD-ROOF:flood"
+               },
+               {
+                 "source": "wildfire",
+                 "status": "OK",
+                 "latency_ms": 0.40020799497142434,
+                 "response_ref": "APP-OLD-ROOF:wildfire"
+               },
+               {
+                 "source": "ppc",
+                 "status": "OK",
+                 "latency_ms": 0.36987499333918095,
+                 "response_ref": "APP-OLD-ROOF:ppc"
+               },
+               {
+                 "source": "wind_hail",
+                 "status": "OK",
+                 "latency_ms": 0.3577090101316571,
+                 "response_ref": "APP-OLD-ROOF:wind_hail"
+               },
+               {
+                 "source": "insurance_score",
+                 "status": "OK",
+                 "latency_ms": 0.34304201835766435,
+                 "response_ref": "APP-OLD-ROOF:insurance_score"
+               }
+             ],
+             "discrepancies": [],
+             "vendor_claims": [],
+             "wildfire_score": 5,
+             "wind_hail_score": 20,
+             "replacement_cost": 395000,
+             "wind_hail_coastal": false,
+             "insurance_score_band": "EXCELLENT",
+             "vendor_roof_age_years": 24
+           },
+           "application": {
+             "coverage": {
+               "deductible": 1000,
+               "dwelling_limit": 380000,
+               "wind_hail_deductible_pct": 1.0
+             },
+             "property": {
+               "address": {
+                 "city": "Columbus",
+                 "state": "OH",
+                 "street": "412 Maple Ridge Dr",
+                 "zip_code": "43215"
+               },
+               "occupancy": "OWNER_OCCUPIED",
+               "year_built": 1992,
+               "square_feet": 2100,
+               "roof_material": "asphalt shingle",
+               "roof_age_years": 24,
+               "construction_type": "frame"
+             },
+             "applicant": {
+               "email": "jordan.rivera@example.com",
+               "full_name": "Jordan Rivera",
+               "date_of_birth": "1985-04-12"
+             },
+             "application_id": "APP-OLD-ROOF",
+             "prior_insurance": {
+               "carrier": "Northfield Mutual",
+               "lapse_days": 0
+             },
+             "self_disclosed_claims": []
+           }
+         }
+     output:  {
+           "tier": "LOW",
+           "score": 190,
+           "factors": [
+             {
+               "factor": "year_built",
+               "points": 30,
+               "explanation": "The home was built in 1992. At over 30 years old, it has older original systems and materials, such as plumbing, electrical, and framing, which add some risk."
+             },
+             {
+               "factor": "roof_age",
+               "points": 160,
+               "explanation": "The roof is 24 years old, which is at or past the typical service life of many common roofing materials. Older roofs are more likely to leak, take wind or hail damage, or fail outright, so this factor added the most risk in the case."
+             },
+             {
+               "factor": "flood_zone",
+               "points": 0,
+               "explanation": "The property is in flood zone X, an area of minimal flood hazard, so this factor added no risk."
+             },
+             {
+               "factor": "wildfire",
+               "points": 0,
+               "explanation": "The wildfire score of 5 means very low wildfire exposure, so this factor added no risk."
+             },
+             {
+               "factor": "ppc_class",
+               "points": 0,
+               "explanation": "PPC class 3 means strong local fire protection, including fire department response and water supply, so this factor added no risk."
+             },
+             {
+               "factor": "wind_hail",
+               "points": 0,
+               "explanation": "The wind/hail score of 20 means low regional wind and hail exposure, so this factor added no risk."
+             },
+             {
+               "factor": "insurance_score",
+               "points": 0,
+               "explanation": "The applicant's insurance score is EXCELLENT, which is linked to lower expected losses, so this factor added no risk."
+             },
+             {
+               "factor": "prior_claims",
+               "points": 0,
+               "explanation": "The applicant reported no prior claims, so this factor added no risk."
+             },
+             {
+               "factor": "undisclosed_claims",
+               "points": 0,
+               "explanation": "Vendor data shows no claims that were left off the application, so the disclosures appear accurate and this factor added no risk."
+             },
+             {
+               "factor": "occupancy",
+               "points": 0,
+               "explanation": "The owner lives in the home. Owner-occupied homes are usually better maintained and watched than rentals or vacant homes, so this factor added no risk."
+             },
+             {
+               "factor": "data_gaps",
+               "points": 0,
+               "explanation": "No other vendor data was missing, so the scorecard had complete information and this factor added no risk."
+             }
+           ],
+           "adjustment": null,
+           "explanation": "The risk in this case comes almost entirely from the 24-year-old roof, which is near or past the end of its useful life and accounts for most of the score. The 1992 build year adds a small amount. Every other factor is favorable: low flood, wildfire, and wind/hail exposure, strong fire protection, an excellent insurance score, no prior or undisclosed claims, and an owner living in the home. Even though the overall band is LOW, the reviewer may want to check the roof's condition or ask for an inspection.",
+           "referral_triggers": [],
+           "scorecard_version": "1.0.0"
+         }
+
+4. recommendation_agent  [ok   ]  attempt 1  2689 ms  tokens 1511 in / 697 out
+     started: 2026-12-03T20:04:21.112910+00:00
+     input:   {
+           "risk": {
+             "tier": "LOW",
+             "score": 190,
+             "factors": [
+               {
+                 "factor": "year_built",
+                 "points": 30,
+                 "explanation": "The home was built in 1992. At over 30 years old, it has older original systems and materials, such as plumbing, electrical, and framing, which add some risk."
+               },
+               {
+                 "factor": "roof_age",
+                 "points": 160,
+                 "explanation": "The roof is 24 years old, which is at or past the typical service life of many common roofing materials. Older roofs are more likely to leak, take wind or hail damage, or fail outright, so this factor added the most risk in the case."
+               },
+               {
+                 "factor": "flood_zone",
+                 "points": 0,
+                 "explanation": "The property is in flood zone X, an area of minimal flood hazard, so this factor added no risk."
+               },
+               {
+                 "factor": "wildfire",
+                 "points": 0,
+                 "explanation": "The wildfire score of 5 means very low wildfire exposure, so this factor added no risk."
+               },
+               {
+                 "factor": "ppc_class",
+                 "points": 0,
+                 "explanation": "PPC class 3 means strong local fire protection, including fire department response and water supply, so this factor added no risk."
+               },
+               {
+                 "factor": "wind_hail",
+                 "points": 0,
+                 "explanation": "The wind/hail score of 20 means low regional wind and hail exposure, so this factor added no risk."
+               },
+               {
+                 "factor": "insurance_score",
+                 "points": 0,
+                 "explanation": "The applicant's insurance score is EXCELLENT, which is linked to lower expected losses, so this factor added no risk."
+               },
+               {
+                 "factor": "prior_claims",
+                 "points": 0,
+                 "explanation": "The applicant reported no prior claims, so this factor added no risk."
+               },
+               {
+                 "factor": "undisclosed_claims",
+                 "points": 0,
+                 "explanation": "Vendor data shows no claims that were left off the application, so the disclosures appear accurate and this factor added no risk."
+               },
+               {
+                 "factor": "occupancy",
+                 "points": 0,
+                 "explanation": "The owner lives in the home. Owner-occupied homes are usually better maintained and watched than rentals or vacant homes, so this factor added no risk."
+               },
+               {
+                 "factor": "data_gaps",
+                 "points": 0,
+                 "explanation": "No other vendor data was missing, so the scorecard had complete information and this factor added no risk."
+               }
+             ],
+             "adjustment": null,
+             "explanation": "The risk in this case comes almost entirely from the 24-year-old roof, which is near or past the end of its useful life and accounts for most of the score. The 1992 build year adds a small amount. Every other factor is favorable: low flood, wildfire, and wind/hail exposure, strong fire protection, an excellent insurance score, no prior or undisclosed claims, and an owner living in the home. Even though the overall band is LOW, the reviewer may want to check the roof's condition or ask for an inspection.",
+             "referral_triggers": [],
+             "scorecard_version": "1.0.0"
+           },
+           "intake": {
+             "issues": [
+               {
+                 "field": "property.roof_age_years",
+                 "message": "Notes say this is the original roof, but the house was built in 1992. An original roof would be about 33 years old, not the 24 years stated. The structured value (24) was kept. Please confirm the actual roof age or installation year.",
+                 "severity": "WARNING"
+               },
+               {
+                 "field": "property.roof_age_years",
+                 "message": "The asphalt shingle roof is 24 or more years old, which is at or past its typical service life. A roof inspection or replacement confirmation may be needed for underwriting. The owner reports no leaks, but this has not been verified.",
+                 "severity": "WARNING"
+               }
+             ],
+             "application": {
+               "coverage": {
+                 "deductible": 1000,
+                 "dwelling_limit": 380000,
+                 "wind_hail_deductible_pct": 1.0
+               },
+               "property": {
+                 "address": {
+                   "city": "Columbus",
+                   "state": "OH",
+                   "street": "412 Maple Ridge Dr",
+                   "zip_code": "43215"
+                 },
+                 "occupancy": "OWNER_OCCUPIED",
+                 "year_built": 1992,
+                 "square_feet": 2100,
+                 "roof_material": "asphalt shingle",
+                 "roof_age_years": 24,
+                 "construction_type": "frame"
+               },
+               "applicant": {
+                 "email": "jordan.rivera@example.com",
+                 "full_name": "Jordan Rivera",
+                 "date_of_birth": "1985-04-12"
+               },
+               "application_id": "APP-OLD-ROOF",
+               "prior_insurance": {
+                 "carrier": "Northfield Mutual",
+                 "lapse_days": 0
+               },
+               "self_disclosed_claims": []
+             },
+             "completeness": 1.0
+           },
+           "enrichment": {
+             "data_gaps": [],
+             "ppc_class": 3,
+             "flood_zone": "X",
+             "provenance": [
+               {
+                 "source": "clue",
+                 "status": "OK",
+                 "latency_ms": 1.0435420263092965,
+                 "response_ref": "APP-OLD-ROOF:clue"
+               },
+               {
+                 "source": "property",
+                 "status": "OK",
+                 "latency_ms": 0.5858750082552433,
+                 "response_ref": "APP-OLD-ROOF:property"
+               },
+               {
+                 "source": "flood",
+                 "status": "OK",
+                 "latency_ms": 0.4762080207001418,
+                 "response_ref": "APP-OLD-ROOF:flood"
+               },
+               {
+                 "source": "wildfire",
+                 "status": "OK",
+                 "latency_ms": 0.40020799497142434,
+                 "response_ref": "APP-OLD-ROOF:wildfire"
+               },
+               {
+                 "source": "ppc",
+                 "status": "OK",
+                 "latency_ms": 0.36987499333918095,
+                 "response_ref": "APP-OLD-ROOF:ppc"
+               },
+               {
+                 "source": "wind_hail",
+                 "status": "OK",
+                 "latency_ms": 0.3577090101316571,
+                 "response_ref": "APP-OLD-ROOF:wind_hail"
+               },
+               {
+                 "source": "insurance_score",
+                 "status": "OK",
+                 "latency_ms": 0.34304201835766435,
+                 "response_ref": "APP-OLD-ROOF:insurance_score"
+               }
+             ],
+             "discrepancies": [],
+             "vendor_claims": [],
+             "wildfire_score": 5,
+             "wind_hail_score": 20,
+             "replacement_cost": 395000,
+             "wind_hail_coastal": false,
+             "insurance_score_band": "EXCELLENT",
+             "vendor_roof_age_years": 24
+           }
+         }
+     output:  {
+           "outcome": "REFER_HUMAN",
+           "reasons": [
+             "Roof age contributes 160 of the 190 risk points, so it drives the score.",
+             "Intake warning: the notes call it the original roof on a 1992 build (about 33 years), which conflicts with the stated 24 years.",
+             "The 24+ year asphalt shingle roof is at or past its typical service life; the owner reports no leaks, but this is unverified.",
+             "All other factors score 0: flood, wildfire, wind/hail, PPC, insurance score, prior and undisclosed claims, and occupancy.",
+             "Intake completeness is 1.00 with no enrichment data gaps; the only open issue is the roof."
+           ],
+           "rationale": "The overall score is LOW (190), but almost all of it comes from the roof (160 points), and the roof age itself is in question. The structured data says 24 years, but the notes say it is the original roof on a 1992 home, which would make it about 33 years old. Either age is at or past the typical life of asphalt shingles, so an underwriter should confirm the roof's age and condition before the policy is bound.",
+           "conditions": [],
+           "guardrail_override": false,
+           "adverse_action_codes": []
+         }

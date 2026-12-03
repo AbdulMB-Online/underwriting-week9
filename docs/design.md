@@ -1,0 +1,114 @@
+# State and Memory Design (W8 Part 1)
+
+Status: decided before any orchestration code. Implemented in later tickets ([06] state store, [12]-[14] graph).
+
+## 1. Decision
+
+**Shared state store, not message passing.**
+
+Every application gets one **case record**. The four agents never call each other and never receive another agent's raw output as their input. Each agent reads the slice of the case record it needs, and the pipeline writes the agent's output back into that record. The case record is the only thing that carries information from one stage to the next.
+
+| Layer | What it is | Role |
+|---|---|---|
+| `CaseState` (Pydantic model) | The one schema for the case record | Defines every field, who writes it and its status |
+| LangGraph state + Postgres checkpointer | In-flight copy of `CaseState` with a snapshot after every node | Resume after a crash or timeout, replay |
+| `cases` table (Postgres, JSONB section per agent) | Durable business record, written after each agent finishes | Audit trail, API reads, human reviewer's view |
+
+These are one pattern, not three: `CaseState` is the contract, the checkpointer and the `cases` row are two persistence views of it.
+
+## 2. Rationale
+
+1. **A human referral needs full context.** The pipeline's third outcome is "refer to a human underwriter". That person needs the normalized application, every vendor finding, the score breakdown and why the pipeline stopped. With a shared record this is a read. With message passing it has to be reassembled from logs.
+2. **Failure handling is the heaviest rubric item (17 pts).** When risk scoring times out, intake and enrichment results must survive so a retry or a human can continue from there. Shared state keeps partial results by construction. With message passing, the output of agent 2 is gone once agent 3 fails unless we add storage, which turns it into shared state anyway.
+3. **Audit and reproducibility.** Insurance decisions must be explainable later (what data, what version of the scorecard, what the model said). One versioned record per case gives that.
+4. **Later agents need earlier context.** Recommendation needs intake issues, enrichment data gaps and risk factors, not just the risk score. A pure chain would force every agent to forward everything, making each contract grow.
+5. **Tracing stays independent.** The trace (agent, input, output, duration, tokens) is a separate record of what happened. State answers "what do we know about this case"; trace answers "what did each step do and cost". Keeping them separate means a bad trace never corrupts the case.
+
+### Alternative rejected: message passing
+
+Each agent's output becomes the next agent's input, with no store.
+
+- Pros: simplest to build, no persistence, agents fully decoupled.
+- Cons: partial results are lost on failure, no audit trail, a human reviewer lacks context, later agents cannot see earlier outputs without every agent forwarding them, and resuming means starting over (paying the LLM cost again).
+- Rejected because failure handling and human referral are core requirements of this system, and both depend on durable shared context.
+
+### Costs of the chosen pattern (accepted)
+
+- Agents can accidentally depend on fields they should not see. Mitigation: each agent function takes only its typed inputs (section 4), so it is checked by tests and types, not by convention.
+- Concurrent writers could clash. Mitigation: one writer per section, nodes run sequentially, `cases.version` is bumped on every write (optimistic locking).
+- Added framework surface (LangGraph, checkpointer). Mitigation: agents stay plain async functions with no LangGraph imports; the graph lives in one file, `pipeline/graph.py`.
+
+## 3. The case record (`CaseState`)
+
+| Section | Written by | Contents |
+|---|---|---|
+| `case_id`, `application_id`, `created_at`, `version` | pipeline | Identity of this run, the application it belongs to, and the optimistic-lock counter |
+| `supersedes_case_id`, `superseded_by_case_id`, `is_current` | pipeline | Link between runs of the same application (section 3a) |
+| `raw_application` | API/CLI at submission | Application exactly as received (structured JSON + free text) |
+| `intake` | `intake_agent` | `NormalizedApplication`, `completeness`, `issues[]` |
+| `enrichment` | `enrichment_agent` | `EnrichedProfile` with per-source provenance, `data_gaps[]` |
+| `risk` | `risk_scoring_agent` | `RiskAssessment`: score 0-1000, tier, factor contributions, referral triggers |
+| `decision` | `recommendation_agent` | `Decision` in {APPROVE, DENY, REFER_HUMAN}, reasons, conditions, adverse-action codes |
+| `status` | pipeline | See below |
+| `escalation_reason` | pipeline | Set only when status is `ESCALATED` |
+
+Rules:
+
+- **One writer per section.** Only the node for that agent writes its section. Nothing else may edit it.
+- **Append, never overwrite across stages.** A later stage never alters an earlier section; corrections are new fields in the later section.
+- **Partial results are preserved** on failure. Escalation adds `escalation_reason` and keeps everything written so far.
+- Vendor payloads are stored raw in `provider_responses` (referenced from `enrichment` provenance), as a carrier would keep them for audit.
+
+### Status lifecycle
+
+```
+RECEIVED -> INTAKE_DONE -> ENRICHED -> SCORED -> DECIDED
+    any stage, after retries are exhausted or a hard stop  ->  ESCALATED
+```
+
+`DECIDED` means the recommendation is one of APPROVE, DENY, REFER_HUMAN. `ESCALATED` means the pipeline itself could not finish and a human must review; no recommendation is issued in that case. These are different things: REFER_HUMAN is a decision, ESCALATED is a failure outcome.
+
+- **REFER_HUMAN** example: all four agents ran, and a coastal home with a 22-year-old roof, two prior claims and a middling score is too risky to approve and not clear enough to deny. A `Decision` is written; status is `DECIDED`.
+- **ESCALATED** example: the risk scoring call times out on every retry. Intake and enrichment results are kept, there is no score and no `Decision`, and `escalation_reason` explains why.
+
+## 3a. Cases and applications (re-requests)
+
+An application can be underwritten more than once, so `application_id` and `case_id` are different things.
+
+- `application_id` identifies what the applicant submitted and never changes.
+- Each underwriting run is a **new case** with its own `case_id`. A re-request (an escalated case re-run after a fix, a corrected application, a renewal) creates a new case; it never edits the old one.
+- The new case sets `supersedes_case_id` to the previous case. The previous case gets `superseded_by_case_id` and `is_current = false`. Nothing else on the old case changes, because it is the audit record of what was decided and why.
+- At most one case per application is current. A partial unique index on `application_id` where `is_current` enforces it.
+- Each case stores its own `raw_application`, so every run keeps the exact input it saw.
+- **Resume is not a re-request.** Continuing the same run after a crash uses the checkpointer and keeps the same `case_id`. A new case is created only when the inputs or vendor data may have changed and the old result must stay reproducible.
+
+## 4. What each agent reads and produces
+
+Each agent is a plain async function `X_agent(inputs) -> Output` with one LLM call for its reasoning step. The graph node reads the slice below from the case record, calls the function, and writes the output.
+
+| Agent | Reads from the case record | Produces (written to) | LLM reasoning step | Non-LLM parts |
+|---|---|---|---|---|
+| `intake_agent` | `raw_application` | `intake`: `NormalizedApplication`, `completeness`, `issues[]` | Normalize the address, extract and validate fields, flag missing or inconsistent data | Schema validation of the output |
+| `enrichment_agent` | `intake.NormalizedApplication` | `enrichment`: `EnrichedProfile`, `data_gaps[]` | Reconcile self-reported data against vendor data (roof age, undisclosed claims) | Concurrent vendor calls via provider clients |
+| `risk_scoring_agent` | `intake.NormalizedApplication`, `enrichment.EnrichedProfile` | `risk`: `RiskAssessment` | Explain the factors; may propose a bounded, flagged adjustment | Score from the versioned scorecard (`config/scorecard.yaml`) |
+| `recommendation_agent` | `intake.issues`, `enrichment.data_gaps`, `risk.RiskAssessment` | `decision`: `Decision` | Draft decision, rationale and conditions | Deterministic guardrail may override (no approval above cutoff or with unresolved hard stops) |
+
+Enrichment does not read `raw_application`, and risk scoring does not read vendor payloads directly. Each agent sees only the typed objects above.
+
+## 5. Tracing and the case record
+
+Tracing is a separate concern from state (section 2, point 5). For every agent call we record: agent name, input received, output produced, start time and duration, and token usage. Traces go to LangSmith and to a local `trace_spans` table keyed by `case_id`. The two are linked by `case_id` only, and cost and latency analysis reads `trace_spans`.
+
+## 6. Failure and resume
+
+- The checkpointer snapshots state after every node, so a crash restarts from the last completed stage, not from scratch.
+- Retry-then-escalate (added last, ticket [17]) works on this record: retry the failing node, and if retries are exhausted set `status = ESCALATED` with `escalation_reason`, keeping completed sections for the human reviewer.
+- A case never ends `DECIDED` without a valid `decision`, so there is no silent incomplete or wrong recommendation.
+
+## 7. Build order this design implies
+
+1. Agents as standalone functions with unit tests on hardcoded input (no state store, no LangGraph).
+2. State store and `CaseState` ([06]).
+3. Graph with two nodes (intake, enrichment) and tracing on.
+4. Add risk scoring, then recommendation, one at a time.
+5. Failure handling last.

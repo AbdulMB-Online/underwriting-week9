@@ -31,6 +31,10 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Retry | tenacity | [17] |
 | CI | GitHub Actions | [02] |
 
+## Design
+
+- [docs/design.md](docs/design.md): state/memory decision (shared state store, not message passing), rationale, the case record, and what each agent reads and produces. Written before any orchestration code.
+
 ## Quickstart (Docker)
 
 Prerequisite: Docker with Compose.

@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from mock_vendors.app import create_app
-from tests.unit.pipeline.test_graph import ENRICHMENT_OUT, INTAKE_OUT, RAW
+from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW
 from underwriting.db.checkpointer import open_checkpointer, thread_config
 from underwriting.llm import FakeLLM
 from underwriting.models import CaseState, CaseStatus

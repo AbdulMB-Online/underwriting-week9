@@ -93,3 +93,33 @@ def test_trace_file_states_expected_and_actual_outcome(tmp_path: Path) -> None:
     assert "expected: DENY" in text
     assert "actual:   REFER_HUMAN" in text
     assert str(case.case_id) in text
+
+
+def test_trace_file_header_says_plainly_whether_the_outcome_matched(tmp_path: Path) -> None:
+    scenario, case = _case("severe_multi_hazard")
+
+    hit = write_trace_file(tmp_path, scenario, case, _spans(case.case_id), outcome="DENY")
+    miss = write_trace_file(
+        tmp_path / "m", scenario, case, _spans(case.case_id), outcome="REFER_HUMAN"
+    )
+
+    assert "result:   MATCH" in hit.read_text()
+    assert "result:   MISMATCH" in miss.read_text()
+
+
+def test_a_crashed_run_is_marked_error_with_its_reason(tmp_path: Path) -> None:
+    scenario, case = _case("severe_multi_hazard")
+
+    text = write_trace_file(
+        tmp_path,
+        scenario,
+        case,
+        _spans(case.case_id)[:2],  # the spans recorded before the crash
+        outcome="ERROR",
+        error="LLMTimeoutError: foundry timed out",
+    ).read_text()
+
+    assert "actual:   ERROR" in text
+    assert "result:   MISMATCH" in text
+    assert "error:    LLMTimeoutError: foundry timed out" in text
+    assert "intake_agent" in text and "risk_scoring_agent" not in text

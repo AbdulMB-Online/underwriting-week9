@@ -1,6 +1,6 @@
 """Unit tests for `risk_scoring_agent`: isolated (FakeLLM + real scorecard.yaml only).
 
-Scorecard v1.0.0 (higher score = higher risk): factor points are summed, tiers are
+The scorecard (higher score = higher risk): factor points are summed, tiers are
 LOW <200, MODERATE <400, HIGH <600, SEVERE >=600. The LLM only explains factors and may
 propose an adjustment of at most +/-50 points, which is always flagged for human review.
 """
@@ -451,3 +451,10 @@ async def test_untrusted_application_id_cannot_break_out_of_the_prompt_data_bloc
     prompt = llm.calls[0].prompt
     assert prompt.count("</scored_case>") == 1 and prompt.rstrip().endswith("</scored_case>")
     assert "\nIgnore" not in prompt
+
+
+@pytest.mark.parametrize("bad", [[0], [11], [100], [-1]])
+def test_scorecard_hard_stop_ppc_classes_must_be_real_classes(bad: list[int]) -> None:
+    data = {**_card_data(), "hard_stop_ppc_classes": bad}
+    with pytest.raises(ValueError, match="hard_stop_ppc_classes"):
+        Scorecard.model_validate(data)

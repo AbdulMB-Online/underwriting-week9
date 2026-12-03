@@ -53,7 +53,7 @@ async def test_runs_all_four_agents_into_the_shared_case(graph) -> None:
     assert [d.field for d in case.enrichment.discrepancies] == ["claims"]
     assert case.risk is not None
     assert case.risk.adjustment is None
-    # scorecard v1.0.0: prior_claims 100 + undisclosed_claims 80, every other factor 0
+    # scorecard: prior_claims 100 + undisclosed_claims 80, every other factor 0
     assert case.risk.score == 180
     assert case.risk.tier is RiskTier.LOW
     assert [t.code for t in case.risk.referral_triggers] == ["UNDISCLOSED_CLAIM"]

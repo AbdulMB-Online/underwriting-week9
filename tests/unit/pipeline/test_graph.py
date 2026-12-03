@@ -1,4 +1,4 @@
-"""Two-node pipeline (intake -> enrichment): handoff through shared state, traced per node.
+"""Three-node pipeline (intake -> enrichment -> risk): shared-state handoff, traced per node.
 
 FakeLLM + the mock vendor app over ASGI + in-memory spans: no DB, no network.
 """
@@ -10,7 +10,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from mock_vendors.app import create_app
-from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW
+from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RISK_OUT
 from underwriting.llm import FakeLLM
 from underwriting.models import CaseState, CaseStatus
 from underwriting.pipeline import build_graph, run_pipeline
@@ -25,7 +25,7 @@ def sink() -> InMemorySpanSink:
 
 @pytest.fixture
 def llm() -> FakeLLM:
-    return FakeLLM([INTAKE_OUT, ENRICHMENT_OUT])
+    return FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT])
 
 
 @pytest.fixture
@@ -39,14 +39,17 @@ def _case() -> CaseState:
     return CaseState(application_id=RAW.application_id, raw_application=RAW)
 
 
-async def test_runs_intake_then_enrichment_into_the_shared_case(graph) -> None:
+async def test_runs_intake_enrichment_then_risk_into_the_shared_case(graph) -> None:
     case = await run_pipeline(graph, _case())
 
-    assert case.status is CaseStatus.ENRICHED
+    assert case.status is CaseStatus.SCORED
     assert case.intake is not None and case.intake.application.property.address.state == "OH"
     assert case.enrichment is not None
     assert case.enrichment.flood_zone == "X"
     assert [d.field for d in case.enrichment.discrepancies] == ["claims"]
+    assert case.risk is not None
+    assert case.risk.score == sum(f.points for f in case.risk.factors)  # no LLM adjustment
+    assert case.risk.explanation == RISK_OUT["summary"]
 
 
 async def test_enrichment_receives_the_normalized_application_from_intake(
@@ -54,7 +57,7 @@ async def test_enrichment_receives_the_normalized_application_from_intake(
 ) -> None:
     await run_pipeline(graph, _case())
 
-    intake_call, enrichment_call = llm.calls
+    intake_call, enrichment_call, _risk_call = llm.calls
     assert "columbus" in intake_call.prompt  # intake saw the raw, messy input
     assert "Columbus" in enrichment_call.prompt  # enrichment saw intake's normalized output
     assert "columbus" not in enrichment_call.prompt
@@ -63,16 +66,27 @@ async def test_enrichment_receives_the_normalized_application_from_intake(
 async def test_trace_shows_the_handoff(graph, sink: InMemorySpanSink) -> None:
     case = await run_pipeline(graph, _case())
 
-    intake_span, enrichment_span = await sink.spans_for_case(case.case_id)
-    assert (intake_span.agent_name, enrichment_span.agent_name) == (
+    intake_span, enrichment_span, risk_span = await sink.spans_for_case(case.case_id)
+    assert (intake_span.agent_name, enrichment_span.agent_name, risk_span.agent_name) == (
         "intake_agent",
         "enrichment_agent",
+        "risk_scoring_agent",
     )
-    assert intake_span.status is enrichment_span.status is SpanStatus.OK
+    assert intake_span.status is enrichment_span.status is risk_span.status is SpanStatus.OK
     # the handoff: enrichment's recorded input is exactly intake's recorded output application
     assert enrichment_span.input == intake_span.output["application"]
     assert intake_span.input["application_id"] == "APP-UNDISCLOSED-CLAIM"
     assert intake_span.input_tokens > 0 and enrichment_span.output_tokens > 0
+    # the second handoff: risk's recorded input is intake's application plus enrichment's profile
+    assert risk_span.input == {
+        "application": intake_span.output["application"],
+        "enrichment": enrichment_span.output,
+    }
+    assert risk_span.output["score"] == case.risk.score  # type: ignore[union-attr]
+    assert risk_span.input_tokens > 0 and risk_span.output_tokens > 0
+    assert risk_span.started_at >= enrichment_span.started_at + timedelta(
+        milliseconds=enrichment_span.duration_ms - 1
+    )
     # enrichment started only after intake had finished (1 ms slack for duration rounding)
     assert enrichment_span.started_at >= intake_span.started_at + timedelta(
         milliseconds=intake_span.duration_ms - 1
@@ -118,12 +132,13 @@ async def test_retry_after_a_failed_node_resumes_without_rerunning_intake(
         await run_pipeline(graph, case)
 
     llm.push(ENRICHMENT_OUT)
+    llm.push(RISK_OUT)
     resumed = await run_pipeline(graph, case)
 
-    assert resumed.status is CaseStatus.ENRICHED
-    assert len(llm.calls) == 3  # intake once, enrichment twice: intake was not paid for again
+    assert resumed.status is CaseStatus.SCORED
+    assert len(llm.calls) == 4  # intake once, enrichment twice, risk once
     names = [s.agent_name for s in await sink.spans_for_case(case.case_id)]
-    assert names == ["intake_agent", "enrichment_agent", "enrichment_agent"]
+    assert names == ["intake_agent", "enrichment_agent", "enrichment_agent", "risk_scoring_agent"]
 
 
 async def test_rerunning_a_finished_case_returns_it_without_doing_the_work_again(
@@ -136,8 +151,8 @@ async def test_rerunning_a_finished_case_returns_it_without_doing_the_work_again
     again = await run_pipeline(graph, case)
 
     assert again == first
-    assert len(llm.calls) == 2
-    assert len(await sink.spans_for_case(case.case_id)) == 2
+    assert len(llm.calls) == 3
+    assert len(await sink.spans_for_case(case.case_id)) == 3
 
 
 async def test_enrichment_without_intake_fails_inside_a_span(
@@ -154,3 +169,46 @@ async def test_enrichment_without_intake_fails_inside_a_span(
 
     [span] = await sink.spans_for_case(case.case_id)
     assert (span.agent_name, span.status) == ("enrichment_agent", SpanStatus.ERROR)
+
+
+async def test_a_risk_failure_keeps_earlier_results_and_resumes_at_risk(
+    sink: InMemorySpanSink,
+) -> None:
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RuntimeError("model down")])
+    graph = _resumable(llm, sink)
+    case = _case()
+    with pytest.raises(RuntimeError, match="model down"):
+        await run_pipeline(graph, case)
+
+    stored = CaseState.model_validate(
+        (await graph.aget_state({"configurable": {"thread_id": str(case.case_id)}})).values
+    )
+    assert stored.status is CaseStatus.ENRICHED
+    assert stored.intake is not None and stored.enrichment is not None and stored.risk is None
+
+    llm.push(RISK_OUT)
+    resumed = await run_pipeline(graph, case)
+
+    assert resumed.status is CaseStatus.SCORED
+    assert len(llm.calls) == 4  # only the risk call was repeated
+    spans = await sink.spans_for_case(case.case_id)
+    assert [(s.agent_name, s.status) for s in spans][-2:] == [
+        ("risk_scoring_agent", SpanStatus.ERROR),
+        ("risk_scoring_agent", SpanStatus.OK),
+    ]
+
+
+async def test_risk_without_enrichment_fails_inside_a_span(
+    llm: FakeLLM, sink: InMemorySpanSink
+) -> None:
+    graph = _resumable(llm, sink)
+    case = _case()
+    config = {"configurable": {"thread_id": str(case.case_id)}}
+    # a checkpoint that claims enrichment ran but carries neither intake nor enrichment
+    await graph.aupdate_state(config, case, as_node="enrichment")  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match="enrichment"):
+        await run_pipeline(graph, case)
+
+    [span] = await sink.spans_for_case(case.case_id)
+    assert (span.agent_name, span.status) == ("risk_scoring_agent", SpanStatus.ERROR)

@@ -1,8 +1,8 @@
 """httpx clients for the vendor APIs: concurrent fetch, retry on transient failure, raw capture.
 
 A real vendor means a different base URL, credentials and parser; callers only see
-`ProviderResult`. A failing vendor never raises: it comes back as a FAILED result so the
-rest of the enrichment can proceed.
+`ProviderResult`. A failing vendor never raises: it comes back as FAILED (outage, bad
+response) or MISSING (the vendor has no record), so the rest of the enrichment can proceed.
 """
 
 import asyncio
@@ -33,6 +33,9 @@ class _Endpoint:
     path: str
     xml: bool = False
 
+
+# Transient client-side statuses worth retrying (request timeout, rate limit).
+_RETRYABLE = frozenset({408, 429})
 
 ENDPOINTS: tuple[_Endpoint, ...] = (
     _Endpoint("clue", "/clue/property-claims", xml=True),
@@ -94,8 +97,16 @@ class VendorClients:
                 error = f"{type(exc).__name__}: {exc}"
             else:
                 raw = response.text
-                if response.status_code >= 500:
+                if response.status_code in _RETRYABLE or response.status_code >= 500:
                     error = f"HTTP {response.status_code}"
+                elif response.status_code == 404:
+                    return ProviderResult(
+                        endpoint.source,
+                        SourceStatus.MISSING,
+                        raw=raw,
+                        latency_ms=_ms(started),
+                        error="HTTP 404: vendor has no record",
+                    )
                 elif response.status_code >= 400:
                     return self._failed(endpoint, started, raw, f"HTTP {response.status_code}")
                 else:

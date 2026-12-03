@@ -8,7 +8,10 @@ persistence: raw vendor responses are returned for the caller to store.
 """
 
 import json
+from dataclasses import replace
 from typing import Any
+
+from pydantic import ValidationError
 
 from underwriting.llm import LLMClient
 from underwriting.models.enrichment import (
@@ -49,28 +52,58 @@ _GAP_FIELDS = {
 _ROOF_AGE_TOLERANCE_YEARS = 2
 
 
-def _payloads(results: list[ProviderResult]) -> dict[str, Any]:
-    return {r.source: r.payload for r in results if r.status is SourceStatus.OK}
-
-
 def _ref(application_id: str, source: str) -> str:
     return f"{application_id}:{source}"
 
 
+def _map(source: str, payload: Any) -> dict[str, Any]:
+    """Vendor payload -> the profile fields it supplies (unvalidated)."""
+    match source:
+        case "clue":
+            return {"vendor_claims": payload["claims"]}
+        case "property":
+            return {
+                "replacement_cost": payload.get("replacement_cost"),
+                "vendor_roof_age_years": payload.get("roof_age_years"),
+            }
+        case "flood":
+            return {"flood_zone": payload.get("zone")}
+        case "wildfire":
+            return {"wildfire_score": payload.get("score")}
+        case "ppc":
+            return {"ppc_class": payload.get("ppc_class")}
+        case "wind_hail":
+            return {
+                "wind_hail_score": payload.get("score"),
+                "wind_hail_coastal": payload.get("coastal"),
+            }
+        case "insurance_score":
+            return {"insurance_score_band": payload.get("band")}
+        case _:
+            return {}
+
+
+def _accept(result: ProviderResult) -> tuple[ProviderResult, dict[str, Any]]:
+    """Map and validate one source. A payload that breaks the contract becomes FAILED."""
+    if result.status is not SourceStatus.OK:
+        return result, {}
+    try:
+        fields = _map(result.source, result.payload)
+        EnrichedProfile.model_validate(fields)
+    except (ValidationError, KeyError, TypeError, AttributeError) as exc:
+        return replace(result, status=SourceStatus.FAILED, error=f"invalid vendor data: {exc}"), {}
+    return result, fields
+
+
 def _build_profile(
-    app: NormalizedApplication, results: list[ProviderResult]
+    app: NormalizedApplication, fetched: list[ProviderResult]
 ) -> tuple[EnrichedProfile, list[RawResponse]]:
-    ok = _payloads(results)
-    prop = ok.get("property") or {}
-    fields: dict[str, Any] = {
-        "flood_zone": (ok.get("flood") or {}).get("zone"),
-        "wildfire_score": (ok.get("wildfire") or {}).get("score"),
-        "ppc_class": (ok.get("ppc") or {}).get("ppc_class"),
-        "replacement_cost": prop.get("replacement_cost"),
-        "vendor_roof_age_years": prop.get("roof_age_years"),
-        "insurance_score_band": (ok.get("insurance_score") or {}).get("band"),
-        "vendor_claims": [PriorClaim(**c) for c in (ok.get("clue") or {}).get("claims", [])],
-    }
+    fields: dict[str, Any] = {}
+    results: list[ProviderResult] = []
+    for r in fetched:
+        accepted, mapped = _accept(r)
+        results.append(accepted)
+        fields.update(mapped)
     raw = [
         RawResponse(source=r.source, ref=_ref(app.application_id, r.source), raw=r.raw)
         for r in results
@@ -95,18 +128,58 @@ def _build_profile(
     return EnrichedProfile(**fields, provenance=provenance, data_gaps=gaps), raw
 
 
+def _safe_json(text: str) -> str:
+    """Neutralize angle brackets so data cannot close the prompt's <tag> delimiters."""
+    return text.replace("<", "\\u003c").replace(">", "\\u003e")
+
+
 def _build_prompt(app: NormalizedApplication, profile: EnrichedProfile) -> str:
     vendor = profile.model_dump(mode="json", exclude={"discrepancies", "provenance"})
-    failed = [p.source for p in profile.provenance if p.status is not SourceStatus.OK]
+
+    def sources(status: SourceStatus) -> list[str]:
+        return [p.source for p in profile.provenance if p.status is status]
+
     return (
-        f"<application>\n{app.model_dump_json(indent=2)}\n</application>\n\n"
-        f"<vendor_data>\n{json.dumps(vendor, indent=2, sort_keys=True)}\n</vendor_data>\n\n"
-        f"vendors that failed: {failed or 'none'}\n"
+        f"<application>\n{_safe_json(app.model_dump_json(indent=2))}\n</application>\n\n"
+        f"<vendor_data>\n{_safe_json(json.dumps(vendor, indent=2, sort_keys=True))}\n"
+        "</vendor_data>\n\n"
+        f"vendors that failed: {sources(SourceStatus.FAILED) or 'none'}\n"
+        f"vendors with no record: {sources(SourceStatus.MISSING) or 'none'}\n"
     )
 
 
-def _mentions(discrepancies: list[Discrepancy], word: str) -> bool:
-    return any(word in d.field.lower().replace("_", "") for d in discrepancies)
+_CLAIM_ALIASES = frozenset(
+    {
+        "claims",
+        "claim",
+        "vendorclaims",
+        "priorclaims",
+        "selfdisclosedclaims",
+        "undisclosedclaim",
+        "undisclosedclaims",
+        "priorlosses",
+        "losshistory",
+        "claimshistory",
+        "lossexperience",
+    }
+)
+
+
+def _norm(text: str) -> str:
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def _reports_claims(found: list[Discrepancy]) -> bool:
+    return any(_norm(d.field) in _CLAIM_ALIASES for d in found)
+
+
+def _reports_roof(found: list[Discrepancy]) -> bool:
+    return any("roof" in _norm(d.field) for d in found)
+
+
+def _same_claim(disclosed: PriorClaim, vendor: PriorClaim) -> bool:
+    a, b = disclosed.peril.strip().upper(), vendor.peril.strip().upper()
+    return disclosed.year == vendor.year and bool(a) and bool(b) and (a in b or b in a)
 
 
 def _backstop(
@@ -114,9 +187,12 @@ def _backstop(
 ) -> list[Discrepancy]:
     found = list(llm_found)
     clue_ok = any(p.source == "clue" and p.status is SourceStatus.OK for p in profile.provenance)
-    disclosed = {(c.year, c.peril.upper()) for c in app.self_disclosed_claims}
-    undisclosed = [c for c in profile.vendor_claims if (c.year, c.peril.upper()) not in disclosed]
-    if clue_ok and undisclosed and not _mentions(found, "claim"):
+    undisclosed = [
+        c
+        for c in profile.vendor_claims
+        if not any(_same_claim(d, c) for d in app.self_disclosed_claims)
+    ]
+    if clue_ok and undisclosed and not _reports_claims(found):
         found.append(
             Discrepancy(
                 field="claims",
@@ -133,7 +209,7 @@ def _backstop(
         reported is not None
         and vendor is not None
         and abs(reported - vendor) > _ROOF_AGE_TOLERANCE_YEARS
-        and not _mentions(found, "roofage")
+        and not _reports_roof(found)
     ):
         found.append(
             Discrepancy(

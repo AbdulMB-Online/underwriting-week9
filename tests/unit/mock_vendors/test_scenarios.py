@@ -1,8 +1,12 @@
 """Scenario fixtures: count, coverage of edge cases, and contract-compatibility."""
 
-import pytest
+import json
+from pathlib import Path
 
-from mock_vendors.scenarios import Scenario, load_scenarios
+import pytest
+from pydantic import ValidationError
+
+from mock_vendors.scenarios import DEFAULT_DATA_DIR, Scenario, ScenarioDataError, load_scenarios
 from underwriting.models import RawApplication
 
 REQUIRED_SCENARIOS = {
@@ -82,3 +86,50 @@ def test_signal_scenarios_carry_the_data_that_defines_them(
     assert len(scenarios["multiple_prior_claims"].vendors["clue"]["claims"]) >= 3
     assert scenarios["old_roof"].vendors["property"]["roof_age_years"] >= 20
     assert scenarios["clean_approve"].vendors["clue"]["claims"] == []
+
+
+def _clean() -> dict[str, object]:
+    return json.loads((DEFAULT_DATA_DIR / "clean_approve.json").read_text())
+
+
+def test_missing_data_directory_raises(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioDataError, match="not found"):
+        load_scenarios(tmp_path / "nope")
+
+
+def test_empty_data_directory_raises(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioDataError, match="no scenario"):
+        load_scenarios(tmp_path)
+
+
+def test_duplicate_key_raises(tmp_path: Path) -> None:
+    for name in ("a.json", "b.json"):
+        data = _clean()
+        data["application_id"] = f"APP-{name}"
+        (tmp_path / name).write_text(json.dumps(data))
+    with pytest.raises(ScenarioDataError, match="duplicate key"):
+        load_scenarios(tmp_path)
+
+
+def test_duplicate_application_id_raises(tmp_path: Path) -> None:
+    for name in ("a.json", "b.json"):
+        data = _clean()
+        data["key"] = name
+        (tmp_path / name).write_text(json.dumps(data))
+    with pytest.raises(ScenarioDataError, match="duplicate application_id"):
+        load_scenarios(tmp_path)
+
+
+@pytest.mark.parametrize("section", sorted(VENDOR_SECTIONS))
+def test_scenario_missing_a_vendor_section_is_rejected(section: str) -> None:
+    data = _clean()
+    del data["vendors"][section]  # type: ignore[attr-defined]
+    with pytest.raises(ValidationError, match=section):
+        Scenario.model_validate(data)
+
+
+def test_clue_section_must_have_a_claims_list() -> None:
+    data = _clean()
+    data["vendors"]["clue"] = {}  # type: ignore[index]
+    with pytest.raises(ValidationError, match="claims"):
+        Scenario.model_validate(data)

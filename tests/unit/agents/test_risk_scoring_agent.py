@@ -8,13 +8,13 @@ propose an adjustment of at most +/-50 points, which is always flagged for human
 from typing import Any
 
 import pytest
-from underwriting.agents.risk import risk_scoring_agent
-from underwriting.scorecard import Scorecard, load_scorecard
 
+from underwriting.agents.risk import risk_scoring_agent
 from underwriting.llm import FakeLLM, LLMSchemaError
 from underwriting.models.enrichment import EnrichedProfile
 from underwriting.models.intake import NormalizedApplication
 from underwriting.models.risk import RiskTier
+from underwriting.scorecard import Scorecard, load_scorecard
 
 # Hardcoded known input: 1975 build, 14-year roof, coastal-ish wind/hail, fair insurance score,
 # and one vendor claim the applicant never disclosed.
@@ -87,7 +87,7 @@ def _llm(adjustment: dict[str, Any] | None = None, **kw: Any) -> FakeLLM:
 
 
 def _profile(**changes: Any) -> EnrichedProfile:
-    return PROFILE.model_copy(update=changes)
+    return EnrichedProfile.model_validate({**PROFILE.model_dump(), **changes})
 
 
 def _app_property(**changes: Any) -> NormalizedApplication:
@@ -198,8 +198,11 @@ async def test_vendor_roof_age_wins_when_it_is_older_than_the_application() -> N
 
 
 async def test_disclosed_claim_is_not_reported_as_undisclosed() -> None:
-    app = APP.model_copy(
-        update={"self_disclosed_claims": [{"year": 2023, "peril": "WATER", "amount": 31000}]}
+    app = NormalizedApplication.model_validate(
+        {
+            **APP.model_dump(),
+            "self_disclosed_claims": [{"year": 2023, "peril": "water", "amount": 31000}],
+        }
     )
 
     result = await risk_scoring_agent(app, PROFILE, _llm())

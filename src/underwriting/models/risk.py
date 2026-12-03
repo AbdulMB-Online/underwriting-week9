@@ -43,3 +43,18 @@ class RiskAssessment(Contract):
     adjustment: ScoreAdjustment | None = None
     explanation: str = ""
     scorecard_version: str
+
+
+class FactorNote(Contract):
+    """The LLM's plain-language explanation of one scored factor."""
+
+    factor: str
+    explanation: str
+
+
+class RiskExplanation(Contract):
+    """What the LLM returns: explanations and an optional proposed adjustment, never points."""
+
+    factors: list[FactorNote] = Field(default_factory=list)
+    summary: str = ""
+    adjustment: ScoreAdjustment | None = None

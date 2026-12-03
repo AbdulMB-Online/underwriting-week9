@@ -272,11 +272,17 @@ _RECEIVED, _INTAKE_DONE, _ENRICHED = (
 @pytest.mark.parametrize(
     ("agent", "label", "after", "missing", "status"),
     [
+        # enrichment guard, no intake
         ("enrichment_agent", "enrichment", "intake", "intake", _RECEIVED),
+        # risk guard, no intake
         ("risk_scoring_agent", "risk scoring", "enrichment", "intake", _RECEIVED),
+        # risk guard, no enrichment
         ("risk_scoring_agent", "risk scoring", "enrichment", "enrichment", _INTAKE_DONE),
+        # recommendation guard, no intake
         ("recommendation_agent", "recommendation", "risk", "intake", _RECEIVED),
+        # recommendation guard, no enrichment
         ("recommendation_agent", "recommendation", "risk", "enrichment", _INTAKE_DONE),
+        # recommendation guard, no risk
         ("recommendation_agent", "recommendation", "risk", "risk", _ENRICHED),
     ],
 )

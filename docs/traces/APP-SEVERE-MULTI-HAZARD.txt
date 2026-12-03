@@ -1,14 +1,14 @@
 Application: APP-SEVERE-MULTI-HAZARD  (severe_multi_hazard)
 Scenario:    Old home, 24-year-old wood shake roof, very high wildfire score, weak fire protection, poor insurance score and three losses, all disclosed: stacked risk, deny.
-case_id:  a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
+case_id:  0b8b97f4-4194-47b9-8690-888a863a884c
 expected: DENY
 actual:   DENY
 result:   MATCH
-Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
-4 spans, 9815 ms, 7916 tokens in / 2903 out
+Trace for case 0b8b97f4-4194-47b9-8690-888a863a884c
+4 spans, 9645 ms, 7870 tokens in / 2786 out
 
-1. intake_agent  [ok   ]  attempt 1  3347 ms  tokens 3195 in / 1017 out
-     started: 2026-12-03T20:27:16.710674+00:00
+1. intake_agent  [ok   ]  attempt 1  2992 ms  tokens 3195 in / 976 out
+     started: 2026-12-03T21:10:58.146250+00:00
      input:   {
                 "notes": "Heavily wooded lot, original wood shake roof, nearest hydrant 2 miles. Three losses in four years, including a 2024 fire.",
                 "structured": {
@@ -64,23 +64,23 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                 "issues": [
                   {
                     "field": "property.roof_age_years",
-                    "message": "Notes describe an 'original' wood shake roof, which would make it about 70 years old (built 1955), but the structured roof_age_years is 24. Kept the structured value of 24. The roof age needs to be checked.",
+                    "message": "Notes describe the roof as the 'original wood shake roof', but the home was built in 1955 (about 70 years ago) and the stated roof age is 24 years. Roof age is uncertain and needs to be checked (for example, with an inspection or replacement records). The structured value was kept.",
                     "severity": "WARNING"
                   },
                   {
                     "field": "property.roof_material",
-                    "message": "Wood shake roof is a flammable roof covering, and the notes describe a heavily wooded lot in Paradise, CA, a high wildfire-hazard area. Wildfire exposure is relevant to rating.",
-                    "severity": "WARNING"
+                    "message": "Notes confirm a wood shake roof, which matches the structured value.",
+                    "severity": "INFO"
                   },
                   {
-                    "field": "property.address",
-                    "message": "Notes say the nearest fire hydrant is about 2 miles away. The application has no structured field for fire protection class or hydrant distance.",
+                    "field": "property",
+                    "message": "Notes give risk details that have no structured field: heavily wooded lot, nearest hydrant about 2 miles away. These were not added to structured data.",
                     "severity": "INFO"
                   },
                   {
                     "field": "self_disclosed_claims",
-                    "message": "Three self-disclosed losses from 2021 to 2024 (water, wind, fire) total $81,500, including a $41,000 fire loss in 2024. This matches the notes. Frequency and severity matter for rating.",
-                    "severity": "WARNING"
+                    "message": "Notes confirm three losses in four years, including a 2024 fire. This matches the three self-disclosed claims.",
+                    "severity": "INFO"
                   }
                 ],
                 "application": {
@@ -134,8 +134,8 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                 "completeness": 0.95
               }
 
-2. enrichment_agent  [ok   ]  attempt 1  824 ms  tokens 1690 in / 186 out
-     started: 2026-12-03T20:27:20.063030+00:00
+2. enrichment_agent  [ok   ]  attempt 1  840 ms  tokens 1690 in / 191 out
+     started: 2026-12-03T21:11:01.145125+00:00
      input:   {
                 "coverage": {
                   "deductible": 1000,
@@ -192,43 +192,43 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                   {
                     "source": "clue",
                     "status": "OK",
-                    "latency_ms": 0.49729199963621795,
+                    "latency_ms": 0.8906669972930104,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
                   },
                   {
                     "source": "property",
                     "status": "OK",
-                    "latency_ms": 0.2564589958637953,
+                    "latency_ms": 0.3734579950105399,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
                   },
                   {
                     "source": "flood",
                     "status": "OK",
-                    "latency_ms": 0.20287500228732824,
+                    "latency_ms": 0.2835830091498792,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
                   },
                   {
                     "source": "wildfire",
                     "status": "OK",
-                    "latency_ms": 0.5204580083955079,
+                    "latency_ms": 0.2600410080049187,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
                   },
                   {
                     "source": "ppc",
                     "status": "OK",
-                    "latency_ms": 0.42658401071093976,
+                    "latency_ms": 0.25891701807267964,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
                   },
                   {
                     "source": "wind_hail",
                     "status": "OK",
-                    "latency_ms": 0.28941701748408377,
+                    "latency_ms": 0.2512909995857626,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
                   },
                   {
                     "source": "insurance_score",
                     "status": "OK",
-                    "latency_ms": 0.2537500113248825,
+                    "latency_ms": 0.2586249902378768,
                     "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
                   }
                 ],
@@ -258,8 +258,8 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                 "vendor_roof_age_years": 24
               }
 
-3. risk_scoring_agent  [ok   ]  attempt 1  2789 ms  tokens 1388 in / 827 out
-     started: 2026-12-03T20:27:20.893210+00:00
+3. risk_scoring_agent  [ok   ]  attempt 1  3031 ms  tokens 1388 in / 835 out
+     started: 2026-12-03T21:11:01.994442+00:00
      input:   {
                 "enrichment": {
                   "data_gaps": [],
@@ -269,43 +269,43 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                     {
                       "source": "clue",
                       "status": "OK",
-                      "latency_ms": 0.49729199963621795,
+                      "latency_ms": 0.8906669972930104,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
                     },
                     {
                       "source": "property",
                       "status": "OK",
-                      "latency_ms": 0.2564589958637953,
+                      "latency_ms": 0.3734579950105399,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
                     },
                     {
                       "source": "flood",
                       "status": "OK",
-                      "latency_ms": 0.20287500228732824,
+                      "latency_ms": 0.2835830091498792,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
                     },
                     {
                       "source": "wildfire",
                       "status": "OK",
-                      "latency_ms": 0.5204580083955079,
+                      "latency_ms": 0.2600410080049187,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
                     },
                     {
                       "source": "ppc",
                       "status": "OK",
-                      "latency_ms": 0.42658401071093976,
+                      "latency_ms": 0.25891701807267964,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
                     },
                     {
                       "source": "wind_hail",
                       "status": "OK",
-                      "latency_ms": 0.28941701748408377,
+                      "latency_ms": 0.2512909995857626,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
                     },
                     {
                       "source": "insurance_score",
                       "status": "OK",
-                      "latency_ms": 0.2537500113248825,
+                      "latency_ms": 0.2586249902378768,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
                     }
                   ],
@@ -390,67 +390,67 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                   {
                     "factor": "year_built",
                     "points": 110,
-                    "explanation": "The home was built in 1955. Homes this old are more likely to have outdated electrical, plumbing and heating systems and older building standards, which raise the chance and cost of losses."
+                    "explanation": "The home was built in 1955. Older homes are more likely to have outdated electrical, plumbing and heating systems and building standards that are weaker than current codes, which raises the chance of losses."
                   },
                   {
                     "factor": "roof_age",
                     "points": 160,
-                    "explanation": "The roof is 24 years old, which is at or past the typical service life of most roofing materials. An old roof is more likely to leak, fail in storms and lead to water damage claims."
+                    "explanation": "The roof is 24 years old, which is at or past the typical service life of most roofing materials. An aging roof is more likely to leak and to be damaged by weather."
                   },
                   {
                     "factor": "flood_zone",
                     "points": 0,
-                    "explanation": "The property is in flood zone X, an area of minimal flood hazard, so this factor added no risk."
+                    "explanation": "The property is in flood zone X, an area of minimal flood hazard, so flood exposure adds no risk here."
                   },
                   {
                     "factor": "wildfire",
                     "points": 180,
-                    "explanation": "The wildfire score of 91 shows very high exposure to wildfire. This is one of the largest risk drivers for the property."
+                    "explanation": "The wildfire score of 91 shows very high wildfire exposure. This is one of the main hazard drivers for the property."
                   },
                   {
                     "factor": "ppc_class",
                     "points": 110,
-                    "explanation": "PPC class 9 means fire protection in the area is very limited. Fire department response and water supply are likely poor, so a fire is more likely to cause a severe or total loss."
+                    "explanation": "PPC class 9 means fire protection is very limited, likely because the property is far from a responding fire station or hydrants. A fire is therefore more likely to become a severe or total loss."
                   },
                   {
                     "factor": "wind_hail",
                     "points": 0,
-                    "explanation": "The wind/hail score of 20 shows low exposure to wind and hail, so this factor added no risk."
+                    "explanation": "The wind/hail score of 20 shows low exposure to wind and hail, so this factor adds no risk."
                   },
                   {
                     "factor": "insurance_score",
                     "points": 140,
-                    "explanation": "A POOR insurance score is statistically linked to higher claim frequency, so it adds risk."
+                    "explanation": "A POOR insurance score is statistically linked to more frequent and more costly claims."
                   },
                   {
                     "factor": "prior_claims",
                     "points": 220,
-                    "explanation": "The applicant has 3 prior claims. This is a strong sign that more claims are likely, and it is the largest single contributor to the score."
+                    "explanation": "Three prior claims show a high loss frequency at this risk. This is the largest single contributor to the score."
                   },
                   {
                     "factor": "undisclosed_claims",
                     "points": 0,
-                    "explanation": "Vendor data found no claims that were left off the application, so this factor added no risk."
+                    "explanation": "Vendor data matched the claims reported on the application, so there are no undisclosed losses."
                   },
                   {
                     "factor": "occupancy",
                     "points": 0,
-                    "explanation": "The home is owner-occupied, the standard and preferred occupancy type, so this factor added no risk."
+                    "explanation": "The home is owner-occupied, the most favorable occupancy type, so this factor adds no risk."
                   },
                   {
                     "factor": "data_gaps",
                     "points": 0,
-                    "explanation": "There were no other gaps in the vendor data, so this factor added no risk."
+                    "explanation": "No other vendor data gaps were found, so the score rests on complete information."
                   }
                 ],
                 "adjustment": null,
-                "explanation": "This case is rated SEVERE mainly because of the applicant's 3 prior claims and very high wildfire exposure (score 91). The wildfire risk is made worse by poor local fire protection (PPC class 9). An old home, a 24-year-old roof and a POOR insurance score add further risk, while flood, wind/hail, occupancy and data quality add none.",
+                "explanation": "Several serious risks stack up in this case: three prior claims, very high wildfire exposure (score 91) and limited fire protection (PPC 9). Together these make both fire and total-loss severity a concern. An aging 24-year-old roof, a 1955 home and a poor insurance score push the risk further toward SEVERE. Low flood and wind/hail exposure and owner occupancy do not offset these factors.",
                 "referral_triggers": [],
                 "scorecard_version": "1.1.0"
               }
 
-4. recommendation_agent  [ok   ]  attempt 1  2855 ms  tokens 1643 in / 873 out
-     started: 2026-12-03T20:27:23.693673+00:00
+4. recommendation_agent  [ok   ]  attempt 1  2782 ms  tokens 1597 in / 784 out
+     started: 2026-12-03T21:11:05.035832+00:00
      input:   {
                 "risk": {
                   "tier": "SEVERE",
@@ -459,61 +459,61 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                     {
                       "factor": "year_built",
                       "points": 110,
-                      "explanation": "The home was built in 1955. Homes this old are more likely to have outdated electrical, plumbing and heating systems and older building standards, which raise the chance and cost of losses."
+                      "explanation": "The home was built in 1955. Older homes are more likely to have outdated electrical, plumbing and heating systems and building standards that are weaker than current codes, which raises the chance of losses."
                     },
                     {
                       "factor": "roof_age",
                       "points": 160,
-                      "explanation": "The roof is 24 years old, which is at or past the typical service life of most roofing materials. An old roof is more likely to leak, fail in storms and lead to water damage claims."
+                      "explanation": "The roof is 24 years old, which is at or past the typical service life of most roofing materials. An aging roof is more likely to leak and to be damaged by weather."
                     },
                     {
                       "factor": "flood_zone",
                       "points": 0,
-                      "explanation": "The property is in flood zone X, an area of minimal flood hazard, so this factor added no risk."
+                      "explanation": "The property is in flood zone X, an area of minimal flood hazard, so flood exposure adds no risk here."
                     },
                     {
                       "factor": "wildfire",
                       "points": 180,
-                      "explanation": "The wildfire score of 91 shows very high exposure to wildfire. This is one of the largest risk drivers for the property."
+                      "explanation": "The wildfire score of 91 shows very high wildfire exposure. This is one of the main hazard drivers for the property."
                     },
                     {
                       "factor": "ppc_class",
                       "points": 110,
-                      "explanation": "PPC class 9 means fire protection in the area is very limited. Fire department response and water supply are likely poor, so a fire is more likely to cause a severe or total loss."
+                      "explanation": "PPC class 9 means fire protection is very limited, likely because the property is far from a responding fire station or hydrants. A fire is therefore more likely to become a severe or total loss."
                     },
                     {
                       "factor": "wind_hail",
                       "points": 0,
-                      "explanation": "The wind/hail score of 20 shows low exposure to wind and hail, so this factor added no risk."
+                      "explanation": "The wind/hail score of 20 shows low exposure to wind and hail, so this factor adds no risk."
                     },
                     {
                       "factor": "insurance_score",
                       "points": 140,
-                      "explanation": "A POOR insurance score is statistically linked to higher claim frequency, so it adds risk."
+                      "explanation": "A POOR insurance score is statistically linked to more frequent and more costly claims."
                     },
                     {
                       "factor": "prior_claims",
                       "points": 220,
-                      "explanation": "The applicant has 3 prior claims. This is a strong sign that more claims are likely, and it is the largest single contributor to the score."
+                      "explanation": "Three prior claims show a high loss frequency at this risk. This is the largest single contributor to the score."
                     },
                     {
                       "factor": "undisclosed_claims",
                       "points": 0,
-                      "explanation": "Vendor data found no claims that were left off the application, so this factor added no risk."
+                      "explanation": "Vendor data matched the claims reported on the application, so there are no undisclosed losses."
                     },
                     {
                       "factor": "occupancy",
                       "points": 0,
-                      "explanation": "The home is owner-occupied, the standard and preferred occupancy type, so this factor added no risk."
+                      "explanation": "The home is owner-occupied, the most favorable occupancy type, so this factor adds no risk."
                     },
                     {
                       "factor": "data_gaps",
                       "points": 0,
-                      "explanation": "There were no other gaps in the vendor data, so this factor added no risk."
+                      "explanation": "No other vendor data gaps were found, so the score rests on complete information."
                     }
                   ],
                   "adjustment": null,
-                  "explanation": "This case is rated SEVERE mainly because of the applicant's 3 prior claims and very high wildfire exposure (score 91). The wildfire risk is made worse by poor local fire protection (PPC class 9). An old home, a 24-year-old roof and a POOR insurance score add further risk, while flood, wind/hail, occupancy and data quality add none.",
+                  "explanation": "Several serious risks stack up in this case: three prior claims, very high wildfire exposure (score 91) and limited fire protection (PPC 9). Together these make both fire and total-loss severity a concern. An aging 24-year-old roof, a 1955 home and a poor insurance score push the risk further toward SEVERE. Low flood and wind/hail exposure and owner occupancy do not offset these factors.",
                   "referral_triggers": [],
                   "scorecard_version": "1.1.0"
                 },
@@ -521,23 +521,23 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                   "issues": [
                     {
                       "field": "property.roof_age_years",
-                      "message": "Notes describe an 'original' wood shake roof, which would make it about 70 years old (built 1955), but the structured roof_age_years is 24. Kept the structured value of 24. The roof age needs to be checked.",
+                      "message": "Notes describe the roof as the 'original wood shake roof', but the home was built in 1955 (about 70 years ago) and the stated roof age is 24 years. Roof age is uncertain and needs to be checked (for example, with an inspection or replacement records). The structured value was kept.",
                       "severity": "WARNING"
                     },
                     {
                       "field": "property.roof_material",
-                      "message": "Wood shake roof is a flammable roof covering, and the notes describe a heavily wooded lot in Paradise, CA, a high wildfire-hazard area. Wildfire exposure is relevant to rating.",
-                      "severity": "WARNING"
+                      "message": "Notes confirm a wood shake roof, which matches the structured value.",
+                      "severity": "INFO"
                     },
                     {
-                      "field": "property.address",
-                      "message": "Notes say the nearest fire hydrant is about 2 miles away. The application has no structured field for fire protection class or hydrant distance.",
+                      "field": "property",
+                      "message": "Notes give risk details that have no structured field: heavily wooded lot, nearest hydrant about 2 miles away. These were not added to structured data.",
                       "severity": "INFO"
                     },
                     {
                       "field": "self_disclosed_claims",
-                      "message": "Three self-disclosed losses from 2021 to 2024 (water, wind, fire) total $81,500, including a $41,000 fire loss in 2024. This matches the notes. Frequency and severity matter for rating.",
-                      "severity": "WARNING"
+                      "message": "Notes confirm three losses in four years, including a 2024 fire. This matches the three self-disclosed claims.",
+                      "severity": "INFO"
                     }
                   ],
                   "application": {
@@ -598,43 +598,43 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
                     {
                       "source": "clue",
                       "status": "OK",
-                      "latency_ms": 0.49729199963621795,
+                      "latency_ms": 0.8906669972930104,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
                     },
                     {
                       "source": "property",
                       "status": "OK",
-                      "latency_ms": 0.2564589958637953,
+                      "latency_ms": 0.3734579950105399,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
                     },
                     {
                       "source": "flood",
                       "status": "OK",
-                      "latency_ms": 0.20287500228732824,
+                      "latency_ms": 0.2835830091498792,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
                     },
                     {
                       "source": "wildfire",
                       "status": "OK",
-                      "latency_ms": 0.5204580083955079,
+                      "latency_ms": 0.2600410080049187,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
                     },
                     {
                       "source": "ppc",
                       "status": "OK",
-                      "latency_ms": 0.42658401071093976,
+                      "latency_ms": 0.25891701807267964,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
                     },
                     {
                       "source": "wind_hail",
                       "status": "OK",
-                      "latency_ms": 0.28941701748408377,
+                      "latency_ms": 0.2512909995857626,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
                     },
                     {
                       "source": "insurance_score",
                       "status": "OK",
-                      "latency_ms": 0.2537500113248825,
+                      "latency_ms": 0.2586249902378768,
                       "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
                     }
                   ],
@@ -667,24 +667,23 @@ Trace for case a4b4d731-71fa-4c67-8adf-f410a2ab1e3d
      output:  {
                 "outcome": "DENY",
                 "reasons": [
-                  "Risk score 920 (SEVERE) on scorecard v1.1.0",
-                  "Very high wildfire exposure (score 91, 180 points) in Paradise, CA, on a heavily wooded lot",
-                  "Wood shake roof is flammable, which adds to the wildfire risk",
-                  "Poor fire protection: PPC class 9 (110 points), nearest hydrant about 2 miles away",
-                  "3 prior claims from 2021 to 2024 totaling $81,500, including a $41,000 fire loss in 2024 (220 points)",
-                  "POOR insurance score (140 points)",
-                  "Roof age 24 years (160 points); notes suggest the roof may be the original from 1955, about 70 years old",
-                  "Older home, built 1955 (110 points)"
+                  "Risk score 920, rated SEVERE (scorecard v1.1.0)",
+                  "Three prior claims in four years, including a 2024 fire (220 points)",
+                  "Very high wildfire exposure, score 91 (180 points), with a heavily wooded lot noted",
+                  "Limited fire protection: PPC 9 (110 points), nearest hydrant about 2 miles away",
+                  "Wood shake roof, stated as 24 years old (160 points); notes say it is the original roof from 1955",
+                  "Poor insurance score (140 points)",
+                  "Older home built in 1955 (110 points)"
                 ],
-                "rationale": "The application scores 920, which is in the SEVERE band. Several serious risks compound one another: very high wildfire exposure (score 91) on a heavily wooded lot in Paradise, CA, a flammable wood shake roof, poor fire protection (PPC class 9, hydrant about 2 miles away), three prior claims including a $41,000 fire loss in 2024, and a POOR insurance score. Intake is 95% complete and enrichment found no data gaps, so this is a clear decline. The one open data conflict, the roof age, could only make the risk worse.",
+                "rationale": "The risk score is 920 (SEVERE) because several serious hazards stack up. These include three prior claims (one a 2024 fire), very high wildfire exposure (score 91) on a heavily wooded lot, and limited fire protection (PPC 9, nearest hydrant about 2 miles away). The wood shake roof is either 24 years old or, as the notes suggest, the original roof from 1955, so checking its age could only raise the risk. Low flood and wind/hail exposure and owner occupancy don't offset these factors, so the case is clear enough to deny rather than refer.",
                 "conditions": [],
                 "guardrail_override": false,
                 "adverse_action_codes": [
-                  "WILDFIRE_EXPOSURE_EXCESSIVE",
-                  "ROOF_MATERIAL_FLAMMABLE",
-                  "ROOF_AGE_EXCESSIVE",
-                  "FIRE_PROTECTION_INADEQUATE",
-                  "PRIOR_LOSS_FREQUENCY_SEVERITY",
-                  "INSURANCE_SCORE_POOR"
+                  "PRIOR_CLAIMS_FREQUENCY",
+                  "WILDFIRE_EXPOSURE",
+                  "INADEQUATE_FIRE_PROTECTION",
+                  "ROOF_AGE_CONDITION_MATERIAL",
+                  "INSURANCE_SCORE",
+                  "DWELLING_AGE"
                 ]
               }

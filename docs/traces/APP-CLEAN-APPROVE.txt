@@ -1,14 +1,14 @@
 Application: APP-CLEAN-APPROVE  (clean_approve)
 Scenario:    Newer home, no claims, low hazard, strong score: straightforward approve.
-case_id:  d223ead7-45c3-47c1-97f3-3033aa9f8c01
+case_id:  f48b1a4d-c025-46aa-976f-6003cf371a06
 expected: APPROVE
 actual:   APPROVE
 result:   MATCH
-Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
-4 spans, 5917 ms, 7234 tokens in / 1641 out
+Trace for case f48b1a4d-c025-46aa-976f-6003cf371a06
+4 spans, 6684 ms, 7238 tokens in / 1724 out
 
-1. intake_agent  [ok   ]  attempt 1  1385 ms  tokens 3056 in / 376 out
-     started: 2026-12-03T20:27:01.214920+00:00
+1. intake_agent  [ok   ]  attempt 1  1461 ms  tokens 3056 in / 376 out
+     started: 2026-12-03T21:10:41.911132+00:00
      input:   {
                 "notes": "Standard renewal-style new business request. No special circumstances.",
                 "structured": {
@@ -81,8 +81,8 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                 "completeness": 1.0
               }
 
-2. enrichment_agent  [ok   ]  attempt 1  860 ms  tokens 1475 in / 187 out
-     started: 2026-12-03T20:27:02.610107+00:00
+2. enrichment_agent  [ok   ]  attempt 1  846 ms  tokens 1475 in / 170 out
+     started: 2026-12-03T21:10:43.385421+00:00
      input:   {
                 "coverage": {
                   "deductible": 1000,
@@ -123,43 +123,43 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                   {
                     "source": "clue",
                     "status": "OK",
-                    "latency_ms": 2.0013750181533396,
+                    "latency_ms": 2.0949579775333405,
                     "response_ref": "APP-CLEAN-APPROVE:clue"
                   },
                   {
                     "source": "property",
                     "status": "OK",
-                    "latency_ms": 0.6336669903248549,
+                    "latency_ms": 0.527750002220273,
                     "response_ref": "APP-CLEAN-APPROVE:property"
                   },
                   {
                     "source": "flood",
                     "status": "OK",
-                    "latency_ms": 0.43745801667682827,
+                    "latency_ms": 0.38870799471624196,
                     "response_ref": "APP-CLEAN-APPROVE:flood"
                   },
                   {
                     "source": "wildfire",
                     "status": "OK",
-                    "latency_ms": 0.3873750101774931,
+                    "latency_ms": 0.3450829826761037,
                     "response_ref": "APP-CLEAN-APPROVE:wildfire"
                   },
                   {
                     "source": "ppc",
                     "status": "OK",
-                    "latency_ms": 0.35749998642131686,
+                    "latency_ms": 0.32458300120197237,
                     "response_ref": "APP-CLEAN-APPROVE:ppc"
                   },
                   {
                     "source": "wind_hail",
                     "status": "OK",
-                    "latency_ms": 0.4920000210404396,
+                    "latency_ms": 0.3362499992363155,
                     "response_ref": "APP-CLEAN-APPROVE:wind_hail"
                   },
                   {
                     "source": "insurance_score",
                     "status": "OK",
-                    "latency_ms": 0.4299999854993075,
+                    "latency_ms": 0.3175830061081797,
                     "response_ref": "APP-CLEAN-APPROVE:insurance_score"
                   }
                 ],
@@ -173,8 +173,8 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                 "vendor_roof_age_years": 6
               }
 
-3. risk_scoring_agent  [ok   ]  attempt 1  2450 ms  tokens 1385 in / 718 out
-     started: 2026-12-03T20:27:03.480563+00:00
+3. risk_scoring_agent  [ok   ]  attempt 1  2846 ms  tokens 1385 in / 739 out
+     started: 2026-12-03T21:10:44.241003+00:00
      input:   {
                 "enrichment": {
                   "data_gaps": [],
@@ -184,43 +184,43 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                     {
                       "source": "clue",
                       "status": "OK",
-                      "latency_ms": 2.0013750181533396,
+                      "latency_ms": 2.0949579775333405,
                       "response_ref": "APP-CLEAN-APPROVE:clue"
                     },
                     {
                       "source": "property",
                       "status": "OK",
-                      "latency_ms": 0.6336669903248549,
+                      "latency_ms": 0.527750002220273,
                       "response_ref": "APP-CLEAN-APPROVE:property"
                     },
                     {
                       "source": "flood",
                       "status": "OK",
-                      "latency_ms": 0.43745801667682827,
+                      "latency_ms": 0.38870799471624196,
                       "response_ref": "APP-CLEAN-APPROVE:flood"
                     },
                     {
                       "source": "wildfire",
                       "status": "OK",
-                      "latency_ms": 0.3873750101774931,
+                      "latency_ms": 0.3450829826761037,
                       "response_ref": "APP-CLEAN-APPROVE:wildfire"
                     },
                     {
                       "source": "ppc",
                       "status": "OK",
-                      "latency_ms": 0.35749998642131686,
+                      "latency_ms": 0.32458300120197237,
                       "response_ref": "APP-CLEAN-APPROVE:ppc"
                     },
                     {
                       "source": "wind_hail",
                       "status": "OK",
-                      "latency_ms": 0.4920000210404396,
+                      "latency_ms": 0.3362499992363155,
                       "response_ref": "APP-CLEAN-APPROVE:wind_hail"
                     },
                     {
                       "source": "insurance_score",
                       "status": "OK",
-                      "latency_ms": 0.4299999854993075,
+                      "latency_ms": 0.3175830061081797,
                       "response_ref": "APP-CLEAN-APPROVE:insurance_score"
                     }
                   ],
@@ -273,67 +273,67 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                   {
                     "factor": "year_built",
                     "points": 0,
-                    "explanation": "The home was built in 2005, so it's fairly modern and likely built to current building codes. Its age doesn't add risk."
+                    "explanation": "The home was built in 2005. That is recent enough to meet modern building codes for electrical, plumbing and structure, so its age adds no risk."
                   },
                   {
                     "factor": "roof_age",
                     "points": 0,
-                    "explanation": "The roof is 6 years old, well within its expected life, so it's unlikely to deteriorate or fail."
+                    "explanation": "The roof is 6 years old, well within its expected service life. That lowers the chance of leaks and wind damage."
                   },
                   {
                     "factor": "flood_zone",
                     "points": 0,
-                    "explanation": "The property is in flood zone X, an area with minimal flood hazard."
+                    "explanation": "The property is in flood zone X, which is outside the FEMA high-risk flood area."
                   },
                   {
                     "factor": "wildfire",
                     "points": 0,
-                    "explanation": "The wildfire score of 5 means wildfire exposure is very low."
+                    "explanation": "The wildfire score is 5, which means very little exposure to wildfire."
                   },
                   {
                     "factor": "ppc_class",
                     "points": 0,
-                    "explanation": "PPC (Public Protection Classification) class 3 means local fire protection is strong, which lowers potential fire loss severity."
+                    "explanation": "The property has a PPC class of 3, which means strong local fire protection and good access to fire services."
                   },
                   {
                     "factor": "wind_hail",
                     "points": 0,
-                    "explanation": "The wind/hail score of 20 means low exposure to wind and hail damage."
+                    "explanation": "The wind/hail score is 20, which means low exposure to wind and hail damage at this location."
                   },
                   {
                     "factor": "insurance_score",
                     "points": 0,
-                    "explanation": "An EXCELLENT insurance score is linked to lower expected losses."
+                    "explanation": "The applicant has an EXCELLENT insurance score. Scores like this go with a low likelihood of future claims."
                   },
                   {
                     "factor": "prior_claims",
                     "points": 0,
-                    "explanation": "The applicant reported no prior claims, so there's no loss history pointing to higher risk."
+                    "explanation": "The applicant reported no prior claims, so there is no loss history to add risk."
                   },
                   {
                     "factor": "undisclosed_claims",
                     "points": 0,
-                    "explanation": "The vendor data shows no claims missing from the application, so the disclosure is consistent."
+                    "explanation": "Vendor data shows no claims missing from the application, so the disclosures appear accurate."
                   },
                   {
                     "factor": "occupancy",
                     "points": 0,
-                    "explanation": "The home is owner-occupied, which usually means better upkeep and quicker discovery of losses than rentals or vacant homes."
+                    "explanation": "The owner lives in the home. Owner-occupied homes are usually better maintained and watched more closely than rentals or vacant properties."
                   },
                   {
                     "factor": "data_gaps",
                     "points": 0,
-                    "explanation": "There are no other gaps in the vendor data, so the assessment rests on complete information."
+                    "explanation": "There are no other gaps in the vendor data, so the score rests on complete information."
                   }
                 ],
                 "adjustment": null,
-                "explanation": "This is a low-risk case: no factor raised the score, and no referral triggers apply. The home is modern with a young roof, has low natural-hazard exposure (flood, wildfire, wind/hail) and strong fire protection. The applicant has an excellent insurance score, no claims history, and data that matches the vendor records.",
+                "explanation": "This is a low-risk application, and no factor adds risk. The home is fairly new with a 6-year-old roof, has low exposure to flood, wildfire and wind/hail, and has good fire protection. The owner lives in the home, has an excellent insurance score, has no prior or undisclosed claims, and the vendor data is complete.",
                 "referral_triggers": [],
                 "scorecard_version": "1.1.0"
               }
 
-4. recommendation_agent  [ok   ]  attempt 1  1222 ms  tokens 1318 in / 360 out
-     started: 2026-12-03T20:27:05.937107+00:00
+4. recommendation_agent  [ok   ]  attempt 1  1531 ms  tokens 1322 in / 439 out
+     started: 2026-12-03T21:10:47.100880+00:00
      input:   {
                 "risk": {
                   "tier": "LOW",
@@ -342,61 +342,61 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                     {
                       "factor": "year_built",
                       "points": 0,
-                      "explanation": "The home was built in 2005, so it's fairly modern and likely built to current building codes. Its age doesn't add risk."
+                      "explanation": "The home was built in 2005. That is recent enough to meet modern building codes for electrical, plumbing and structure, so its age adds no risk."
                     },
                     {
                       "factor": "roof_age",
                       "points": 0,
-                      "explanation": "The roof is 6 years old, well within its expected life, so it's unlikely to deteriorate or fail."
+                      "explanation": "The roof is 6 years old, well within its expected service life. That lowers the chance of leaks and wind damage."
                     },
                     {
                       "factor": "flood_zone",
                       "points": 0,
-                      "explanation": "The property is in flood zone X, an area with minimal flood hazard."
+                      "explanation": "The property is in flood zone X, which is outside the FEMA high-risk flood area."
                     },
                     {
                       "factor": "wildfire",
                       "points": 0,
-                      "explanation": "The wildfire score of 5 means wildfire exposure is very low."
+                      "explanation": "The wildfire score is 5, which means very little exposure to wildfire."
                     },
                     {
                       "factor": "ppc_class",
                       "points": 0,
-                      "explanation": "PPC (Public Protection Classification) class 3 means local fire protection is strong, which lowers potential fire loss severity."
+                      "explanation": "The property has a PPC class of 3, which means strong local fire protection and good access to fire services."
                     },
                     {
                       "factor": "wind_hail",
                       "points": 0,
-                      "explanation": "The wind/hail score of 20 means low exposure to wind and hail damage."
+                      "explanation": "The wind/hail score is 20, which means low exposure to wind and hail damage at this location."
                     },
                     {
                       "factor": "insurance_score",
                       "points": 0,
-                      "explanation": "An EXCELLENT insurance score is linked to lower expected losses."
+                      "explanation": "The applicant has an EXCELLENT insurance score. Scores like this go with a low likelihood of future claims."
                     },
                     {
                       "factor": "prior_claims",
                       "points": 0,
-                      "explanation": "The applicant reported no prior claims, so there's no loss history pointing to higher risk."
+                      "explanation": "The applicant reported no prior claims, so there is no loss history to add risk."
                     },
                     {
                       "factor": "undisclosed_claims",
                       "points": 0,
-                      "explanation": "The vendor data shows no claims missing from the application, so the disclosure is consistent."
+                      "explanation": "Vendor data shows no claims missing from the application, so the disclosures appear accurate."
                     },
                     {
                       "factor": "occupancy",
                       "points": 0,
-                      "explanation": "The home is owner-occupied, which usually means better upkeep and quicker discovery of losses than rentals or vacant homes."
+                      "explanation": "The owner lives in the home. Owner-occupied homes are usually better maintained and watched more closely than rentals or vacant properties."
                     },
                     {
                       "factor": "data_gaps",
                       "points": 0,
-                      "explanation": "There are no other gaps in the vendor data, so the assessment rests on complete information."
+                      "explanation": "There are no other gaps in the vendor data, so the score rests on complete information."
                     }
                   ],
                   "adjustment": null,
-                  "explanation": "This is a low-risk case: no factor raised the score, and no referral triggers apply. The home is modern with a young roof, has low natural-hazard exposure (flood, wildfire, wind/hail) and strong fire protection. The applicant has an excellent insurance score, no claims history, and data that matches the vendor records.",
+                  "explanation": "This is a low-risk application, and no factor adds risk. The home is fairly new with a 6-year-old roof, has low exposure to flood, wildfire and wind/hail, and has good fire protection. The owner lives in the home, has an excellent insurance score, has no prior or undisclosed claims, and the vendor data is complete.",
                   "referral_triggers": [],
                   "scorecard_version": "1.1.0"
                 },
@@ -444,43 +444,43 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
                     {
                       "source": "clue",
                       "status": "OK",
-                      "latency_ms": 2.0013750181533396,
+                      "latency_ms": 2.0949579775333405,
                       "response_ref": "APP-CLEAN-APPROVE:clue"
                     },
                     {
                       "source": "property",
                       "status": "OK",
-                      "latency_ms": 0.6336669903248549,
+                      "latency_ms": 0.527750002220273,
                       "response_ref": "APP-CLEAN-APPROVE:property"
                     },
                     {
                       "source": "flood",
                       "status": "OK",
-                      "latency_ms": 0.43745801667682827,
+                      "latency_ms": 0.38870799471624196,
                       "response_ref": "APP-CLEAN-APPROVE:flood"
                     },
                     {
                       "source": "wildfire",
                       "status": "OK",
-                      "latency_ms": 0.3873750101774931,
+                      "latency_ms": 0.3450829826761037,
                       "response_ref": "APP-CLEAN-APPROVE:wildfire"
                     },
                     {
                       "source": "ppc",
                       "status": "OK",
-                      "latency_ms": 0.35749998642131686,
+                      "latency_ms": 0.32458300120197237,
                       "response_ref": "APP-CLEAN-APPROVE:ppc"
                     },
                     {
                       "source": "wind_hail",
                       "status": "OK",
-                      "latency_ms": 0.4920000210404396,
+                      "latency_ms": 0.3362499992363155,
                       "response_ref": "APP-CLEAN-APPROVE:wind_hail"
                     },
                     {
                       "source": "insurance_score",
                       "status": "OK",
-                      "latency_ms": 0.4299999854993075,
+                      "latency_ms": 0.3175830061081797,
                       "response_ref": "APP-CLEAN-APPROVE:insurance_score"
                     }
                   ],
@@ -497,14 +497,19 @@ Trace for case d223ead7-45c3-47c1-97f3-3033aa9f8c01
      output:  {
                 "outcome": "APPROVE",
                 "reasons": [
-                  "Risk score is 0 (LOW) on scorecard v1.1.0",
-                  "All 11 risk factors scored 0 points, including roof age, flood zone, wildfire, wind/hail, PPC class and insurance score",
-                  "No prior claims and no undisclosed claims were found",
-                  "No referral triggers apply",
-                  "Intake completeness is 1.00, with no intake issues and no enrichment data gaps"
+                  "Risk score 0 (LOW) on scorecard v1.1.0; all 11 risk factors scored 0 points",
+                  "Fairly new home with a 6-year-old roof",
+                  "Low flood, wildfire and wind/hail exposure; good fire protection (PPC)",
+                  "Owner lives in the home; excellent insurance score",
+                  "No prior or undisclosed claims",
+                  "Intake completeness 1.00; no intake issues or gaps in vendor data",
+                  "No referral triggers"
                 ],
-                "rationale": "The application scored 0 (LOW) on scorecard v1.1.0. No risk factor added points and no referral triggers apply. Intake is fully complete and enrichment found no data gaps, so the case qualifies for approval on standard terms.",
-                "conditions": [],
+                "rationale": "I recommend approval. The risk score is 0 (LOW) on scorecard v1.1.0, every risk factor scored 0 points, and no referral triggers fired. Intake is fully complete and the vendor data has no gaps, so the case fits standard HO-3 acceptance.",
+                "conditions": [
+                  "Standard HO-3 terms and underwriting guidelines apply",
+                  "Approval depends on the application information being accurate as submitted"
+                ],
                 "guardrail_override": false,
                 "adverse_action_codes": []
               }

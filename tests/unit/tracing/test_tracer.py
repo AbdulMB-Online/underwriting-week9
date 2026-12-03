@@ -289,3 +289,88 @@ async def test_application_id_as_case_id_is_rejected_up_front(tracer: Tracer):
         async with tracer.span("APP-1", "intake_agent", input={}):  # type: ignore[arg-type]
             ran = True
     assert not ran
+
+
+# --- LangSmith token and cost columns --------------------------------------------------------
+
+
+class RecordingTrace:
+    """Stands in for `langsmith.trace`, handing out a fresh run per call and keeping each call."""
+
+    def __init__(self, fail_for: str | None = None) -> None:
+        self.calls: list[dict] = []
+        self.runs: list[FakeRun] = []
+        self._fail_for = fail_for
+
+    def __call__(self, **kwargs: object) -> "RecordingTrace":
+        if kwargs.get("run_type") == self._fail_for:
+            raise ConnectionError("langsmith unreachable")
+        self.calls.append(kwargs)
+        self.runs.append(FakeRun())
+        return self
+
+    def __enter__(self) -> FakeRun:
+        return self.runs[-1]
+
+    def __exit__(self, *_: object) -> bool:
+        return False
+
+    def llm_runs(self) -> list[tuple[dict, FakeRun]]:
+        return [
+            (c, r) for c, r in zip(self.calls, self.runs, strict=True) if c.get("run_type") == "llm"
+        ]
+
+
+async def test_each_llm_call_is_an_llm_run_with_native_usage_and_model(
+    tracer: Tracer, langsmith_on: None, monkeypatch: pytest.MonkeyPatch
+):
+    """LangSmith fills its token and cost columns only from `llm` runs carrying usage_metadata."""
+    rec = RecordingTrace()
+    monkeypatch.setattr("langsmith.trace", rec)
+    fake = FakeLLM(
+        ["a", {"name": "x"}], usage=TokenUsage(input_tokens=7, output_tokens=3), model="fable-x"
+    )
+
+    async with tracer.span(uuid4(), "intake_agent", input={}) as span:
+        llm = span.wrap(fake)
+        await llm.complete(system="s", prompt="p")
+        await llm.structured(system="s", prompt="p", output_model=Payload)
+
+    calls = rec.llm_runs()
+    assert len(calls) == 2  # one per call, both kinds
+    for kwargs, run in calls:
+        assert run.outputs is not None
+        assert run.outputs["usage_metadata"] == {
+            "input_tokens": 7,
+            "output_tokens": 3,
+            "total_tokens": 10,
+        }
+        assert run.metadata["ls_model_name"] == "fable-x"
+        assert kwargs["inputs"] == {"system": "s", "prompt": "p"}
+
+
+async def test_a_failing_llm_call_is_still_raised_through_its_llm_run(
+    tracer: Tracer, langsmith_on: None, monkeypatch: pytest.MonkeyPatch
+):
+    rec = RecordingTrace()
+    monkeypatch.setattr("langsmith.trace", rec)
+    fake = FakeLLM([LLMSchemaError("bad")])
+
+    with pytest.raises(LLMSchemaError):
+        async with tracer.span(uuid4(), "intake_agent", input={}) as span:
+            await span.wrap(fake).complete(system="s", prompt="p")
+
+    assert len(rec.llm_runs()) == 1  # the attempt is visible in LangSmith, error and all
+
+
+async def test_langsmith_failure_on_an_llm_run_does_not_break_the_call(
+    tracer: Tracer, sink: InMemorySpanSink, langsmith_on: None, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("langsmith.trace", RecordingTrace(fail_for="llm"))
+    fake = FakeLLM(["a"], usage=TokenUsage(input_tokens=7, output_tokens=3))
+
+    async with tracer.span(uuid4(), "intake_agent", input={}) as span:
+        result = await span.wrap(fake).complete(system="s", prompt="p")
+
+    assert result.text == "a"
+    assert sink._spans[0].input_tokens == 7  # the local trace is unaffected

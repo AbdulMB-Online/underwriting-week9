@@ -1,7 +1,9 @@
 """Application settings, read from UW_* environment variables or a local .env file."""
 
+import os
 from pathlib import Path
 
+from dotenv import dotenv_values
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,3 +19,17 @@ class Settings(BaseSettings):
     foundry_endpoint: str | None = None
     foundry_api_key: SecretStr | None = None
     foundry_deployment: str = "claude-opus-5-5-fast"
+
+
+def export_langsmith_env(env_file: Path = Path(".env")) -> None:
+    """Export `LANGSMITH_*` lines of `env_file` into the process environment.
+
+    `Settings` reads `.env` for `UW_*` only, but the LangSmith library looks at real environment
+    variables. Only `LANGSMITH_*` is exported (no other secret leaks into child processes) and a
+    value already in the environment wins. A missing file is fine.
+    """
+    if not env_file.is_file():
+        return
+    for name, value in dotenv_values(env_file).items():
+        if name.startswith("LANGSMITH_") and value is not None:
+            os.environ.setdefault(name, value)

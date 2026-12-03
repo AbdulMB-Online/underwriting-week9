@@ -197,3 +197,22 @@ def test_max_tokens_comes_from_settings() -> None:
         llm_max_tokens=777,
     )
     assert FoundryLLMClient.from_settings(settings)._max_tokens == 777
+
+
+async def test_results_name_the_deployment_not_the_base_model_the_api_reports() -> None:
+    """Billing and pricing are keyed on the deployment ("-fast"); the API echoes the base model."""
+    reply = _response(SimpleNamespace(type="text", text="hi"))
+    reply.model = "claude-opus-5-5"
+    client, _ = _client(reply)
+
+    result = await client.complete(system="s", prompt="p")
+
+    assert result.model == "dep"
+
+    structured_reply = _response(_tool({"n": 3}))
+    structured_reply.model = "claude-opus-5-5"
+    client, _ = _client(structured_reply)
+
+    structured = await client.structured(system="s", prompt="p", output_model=Out)
+
+    assert structured.model == "dep"

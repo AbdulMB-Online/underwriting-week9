@@ -8,8 +8,8 @@ import asyncio
 import logging
 import sys
 import time
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -34,32 +34,91 @@ def _jsonable(value: Any) -> Any:
     return to_jsonable_python(value, fallback=str)
 
 
+@contextmanager
+def _llm_run(system: str, prompt: str) -> Iterator[Callable[[Any, Any], None]]:
+    """A LangSmith `llm` run around one model call, so its token and cost columns fill.
+
+    Yields `record(result, output)`; the run ends (with the error, if the call raised) when the
+    block exits. LangSmith trouble is logged and never reaches the pipeline.
+    """
+    cm: Any = None
+    run: Any = None
+    try:
+        if _langsmith_enabled():
+            from langsmith import trace as ls_trace
+
+            cm = ls_trace(
+                name="llm_call", run_type="llm", inputs={"system": system, "prompt": prompt}
+            )
+            run = cm.__enter__()
+    except Exception:
+        log.exception("LangSmith llm run could not be started")
+        cm = run = None
+
+    def record(result: TextResult | StructuredResult[Any], output: Any) -> None:
+        if run is None:
+            return
+        try:
+            usage = result.usage
+            run.add_metadata({"ls_provider": "anthropic", "ls_model_name": result.model})
+            run.add_outputs(
+                {
+                    "output": _jsonable(output),
+                    "usage_metadata": {
+                        "input_tokens": usage.input_tokens,
+                        "output_tokens": usage.output_tokens,
+                        "total_tokens": usage.total_tokens,
+                    },
+                }
+            )
+        except Exception:
+            log.exception("LangSmith llm run could not be updated")
+
+    exc_info: tuple[Any, Any, Any] = (None, None, None)
+    try:
+        yield record
+    except BaseException:
+        exc_info = sys.exc_info()
+        raise
+    finally:
+        if cm is not None:
+            try:
+                cm.__exit__(*exc_info)
+            except Exception:
+                log.exception("LangSmith llm run could not be ended")
+
+
 class TracingLLM:
-    """Delegates to `inner` and adds each call's token usage to the active span."""
+    """Delegates to `inner`, adds each call's token usage to the active span and reports the
+    call to LangSmith as an `llm` run."""
 
     def __init__(self, inner: LLMClient, span: "ActiveSpan") -> None:
         self._inner = inner
         self._span = span
 
     async def complete(self, *, system: str, prompt: str) -> TextResult:
-        try:
-            result = await self._inner.complete(system=system, prompt=prompt)
-        except Exception as exc:
-            self._span.add_error_usage(exc)
-            raise
+        with _llm_run(system, prompt) as record:
+            try:
+                result = await self._inner.complete(system=system, prompt=prompt)
+            except Exception as exc:
+                self._span.add_error_usage(exc)
+                raise
+            record(result, result.text)
         self._span.add_usage(result.usage)
         return result
 
     async def structured[T: BaseModel](
         self, *, system: str, prompt: str, output_model: type[T]
     ) -> StructuredResult[T]:
-        try:
-            result = await self._inner.structured(
-                system=system, prompt=prompt, output_model=output_model
-            )
-        except Exception as exc:
-            self._span.add_error_usage(exc)
-            raise
+        with _llm_run(system, prompt) as record:
+            try:
+                result = await self._inner.structured(
+                    system=system, prompt=prompt, output_model=output_model
+                )
+            except Exception as exc:
+                self._span.add_error_usage(exc)
+                raise
+            record(result, result.parsed)
         self._span.add_usage(result.usage)
         return result
 

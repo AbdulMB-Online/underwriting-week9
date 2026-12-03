@@ -12,7 +12,7 @@ import httpx
 
 from mock_vendors.app import create_app
 from mock_vendors.scenarios import Scenario, load_scenarios
-from underwriting.config import Settings
+from underwriting.config import Settings, export_langsmith_env
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
 from underwriting.db.repository import CaseRepository
@@ -140,6 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("scenarios", nargs="*", default=list(SCENARIO_ALIASES))
     parser.add_argument("--out", type=Path, default=Path("docs/traces"))
     args = parser.parse_args(argv)
+    export_langsmith_env()
     try:
         picked = resolve_scenarios(args.scenarios, load_scenarios())
     except UnknownScenarioError as exc:

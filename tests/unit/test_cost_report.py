@@ -39,7 +39,7 @@ def _write_known_trace(out_dir: Path) -> Path:
     case = CaseState(
         case_id=uuid4(),
         application_id=scenario.application_id,
-        raw=RawApplication.model_validate(scenario.application),
+        raw_application=RawApplication.model_validate(scenario.application),
     )
     spans = [
         _span(case.case_id, "intake_agent", 1000, 3000, 400),

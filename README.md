@@ -2,7 +2,7 @@
 
 A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enrichment -> risk scoring -> recommendation** (approve / deny / refer to a human underwriter), built for the W8 lab. See [PLAN.md](PLAN.md) for the design and build plan.
 
-> Status: scaffold, contracts and LLM layer. Agents, pipeline and tracing are added ticket by ticket (see the Linear project).
+> Status: scaffold, contracts, LLM layer and mock vendor service. Agents, pipeline and tracing are added ticket by ticket (see the Linear project).
 
 ## Technologies
 
@@ -60,8 +60,10 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 
 All vendor routes take `?application_id=`. Fixtures live in `data/synthetic/scenarios/*.json` (15 scenarios: approve / deny / refer edge cases plus two failure scenarios, each with `expected_outcome`; override the folder with `MOCK_VENDORS_DATA_DIR`). Fault injection:
 
-- per request: header `X-Mock-Latency-Ms: <n>` and/or `X-Mock-Fault: 5xx|malformed`;
+- per request: header `X-Mock-Latency-Ms: <0-600000>` (`0` overrides a fixture delay) and/or `X-Mock-Fault: 5xx|malformed` (other values return 422);
 - per scenario: a `faults` entry per vendor (`provider_timeout` hangs the PPC vendor 30s; `malformed_provider_response` truncates the property body).
+
+Fixtures are validated at startup: a missing or empty data folder, duplicate `key` / `application_id`, or a scenario without all seven vendor sections stops the service with an error instead of serving 404s.
 
 Run it with `docker compose up mock-vendors` or `make mock-vendors`.
 

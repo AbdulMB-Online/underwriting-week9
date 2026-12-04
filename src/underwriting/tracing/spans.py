@@ -25,3 +25,5 @@ class SpanRecord(BaseModel):
     status: SpanStatus = SpanStatus.OK
     attempt: int = Field(default=1, ge=1)
     error: str | None = None
+    model: str | None = None  # the model that answered; None when the step made no LLM call
+    fallback: bool = False  # True when a fallback model answered any call of the step

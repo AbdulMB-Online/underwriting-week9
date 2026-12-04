@@ -50,6 +50,8 @@ class PostgresSpanSink:
                     status=span.status.value,
                     attempt=span.attempt,
                     error=span.error,
+                    model=span.model,
+                    fallback=span.fallback,
                 )
             )
 
@@ -73,6 +75,8 @@ class PostgresSpanSink:
                     status=SpanStatus(r.status),
                     attempt=r.attempt,
                     error=r.error,
+                    model=r.model,
+                    fallback=r.fallback,
                 )
                 for r in rows
             ]

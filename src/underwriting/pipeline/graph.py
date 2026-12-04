@@ -23,6 +23,7 @@ from underwriting.models import CaseState, CaseStatus
 from underwriting.pipeline.resilience import FaultInjector, RetryPolicy
 from underwriting.providers import VendorClients
 from underwriting.tracing import Tracer
+from underwriting.tracing.tracer import ActiveSpan
 
 # Deliberate, see docs/design.md: (1) a node that keeps failing is retried with backoff, then the
 # graph routes to `escalate_to_human` (section 6); nothing escapes `run_pipeline`. (2) span inputs
@@ -36,6 +37,13 @@ type Body = Callable[[CaseState, int], Update]
 class _Node(Protocol):
     # LangGraph's node protocol names its parameter `state`; a bare Callable would not match.
     def __call__(self, state: CaseState) -> Update: ...
+
+
+def _fallback_update(state: CaseState, span: ActiveSpan) -> dict[str, Any]:
+    """`fallback_models` update for a node whose span used the fallback; empty otherwise."""
+    if not span.used_fallback:
+        return {}
+    return {"fallback_models": sorted({*state.fallback_models, *span.fallback_models})}
 
 
 type CaseGraph = CompiledStateGraph[CaseState, None, CaseState, CaseState]
@@ -83,7 +91,10 @@ def build_graph(
             injector.check("intake_agent", state.application_id)
             result = await intake_agent(state.raw_application, span.wrap(llm))
             span.set_output(result)
-        return {"intake": result, "status": CaseStatus.INTAKE_DONE}
+        return {
+            **{"intake": result, "status": CaseStatus.INTAKE_DONE},
+            **_fallback_update(state, span),
+        }
 
     async def enrichment_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
@@ -98,7 +109,10 @@ def build_graph(
                 raise ValueError("enrichment is missing the intake result")
             result = await enrichment_agent(state.intake.application, span.wrap(llm), providers)
             span.set_output(result.profile)
-        return {"enrichment": result.profile, "status": CaseStatus.ENRICHED}
+        return {
+            **{"enrichment": result.profile, "status": CaseStatus.ENRICHED},
+            **_fallback_update(state, span),
+        }
 
     async def risk_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
@@ -120,7 +134,7 @@ def build_graph(
                 state.intake.application, state.enrichment, span.wrap(llm)
             )
             span.set_output(result)
-        return {"risk": result, "status": CaseStatus.SCORED}
+        return {"risk": result, "status": CaseStatus.SCORED, **_fallback_update(state, span)}
 
     async def recommendation_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
@@ -145,7 +159,10 @@ def build_graph(
                 state.intake, state.enrichment, state.risk, span.wrap(llm)
             )
             span.set_output(result)
-        return {"decision": result, "status": CaseStatus.DECIDED}
+        return {
+            **{"decision": result, "status": CaseStatus.DECIDED},
+            **_fallback_update(state, span),
+        }
 
     async def escalate_node(state: CaseState) -> dict[str, Any]:
         """Terminal step of a failed case: a traced, visible hand-off to a human reviewer."""

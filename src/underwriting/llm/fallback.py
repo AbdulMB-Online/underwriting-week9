@@ -13,6 +13,7 @@ breaker, failure re-opens it for another cooldown.
 
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any, cast
 
 from pydantic import BaseModel
 
@@ -57,7 +58,7 @@ class FallbackLLMClient:
         self._failures = 0
         self._opened_at = None
 
-    async def _call[R](
+    async def _call[R: TextResult | StructuredResult[Any]](
         self,
         on_primary: Callable[[LLMClient], Awaitable[R]],
     ) -> R:
@@ -69,7 +70,8 @@ class FallbackLLMClient:
             else:
                 self._record_success()
                 return result
-        return await on_primary(self._secondary)
+        answer = await on_primary(self._secondary)
+        return cast(R, answer.model_copy(update={"fallback": True}))
 
     async def complete(self, *, system: str, prompt: str) -> TextResult:
         return await self._call(lambda llm: llm.complete(system=system, prompt=prompt))

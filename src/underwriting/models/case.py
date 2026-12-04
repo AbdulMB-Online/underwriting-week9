@@ -57,6 +57,8 @@ class CaseState(Contract):
 
     status: CaseStatus = CaseStatus.RECEIVED
     escalation_reason: str | None = None
+    # Fallback models that answered any LLM call of this case; empty when the primary did.
+    fallback_models: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_invariants(self) -> Self:

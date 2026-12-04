@@ -150,3 +150,19 @@ async def test_failed_probe_reopens_for_another_cooldown() -> None:
     clock.now += 30
     await fb.complete(system="", prompt="")
     assert primary.calls == 2  # reopened: still skipped
+
+
+async def test_results_say_whether_the_fallback_answered() -> None:
+    healthy = _fb(ScriptedLLM("p"), ScriptedLLM("s"))
+    assert (await healthy.complete(system="", prompt="")).fallback is False
+    assert (await healthy.structured(system="", prompt="", output_model=Out)).fallback is False
+
+    down = _fb(ScriptedLLM("p", LLMTimeoutError("x")), ScriptedLLM("s"))
+    assert (await down.complete(system="", prompt="")).fallback is True
+    assert (await down.structured(system="", prompt="", output_model=Out)).fallback is True
+
+
+async def test_open_breaker_results_are_marked_as_fallback_too() -> None:
+    fb = _fb(ScriptedLLM("p", LLMTimeoutError("x")), ScriptedLLM("s"), failure_threshold=1)
+    await fb.complete(system="", prompt="")  # opens
+    assert (await fb.complete(system="", prompt="")).fallback is True  # primary skipped

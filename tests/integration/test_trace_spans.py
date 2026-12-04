@@ -63,3 +63,35 @@ async def test_row_without_case_id_fails_in_the_database(
         session.add(TraceSpanRow(agent_name="intake_agent", duration_ms=1))
         with pytest.raises(IntegrityError):
             await session.commit()
+
+
+async def test_span_model_and_fallback_flag_round_trip(
+    session_factory: async_sessionmaker[AsyncSession],
+    repo: CaseRepository,
+):
+    from datetime import UTC, datetime
+
+    from underwriting.tracing import SpanRecord
+
+    case = await _case(repo)
+    sink = PostgresSpanSink(session_factory)
+    started = datetime.now(UTC)
+    await sink.write(
+        SpanRecord(
+            case_id=case.case_id,
+            agent_name="intake_agent",
+            started_at=started,
+            duration_ms=1,
+            model="fallback-m",
+            fallback=True,
+        )
+    )
+    await sink.write(
+        SpanRecord(
+            case_id=case.case_id, agent_name="enrichment_agent", started_at=started, duration_ms=1
+        )
+    )
+
+    first, second = await sink.spans_for_case(case.case_id)
+    assert (first.model, first.fallback) == ("fallback-m", True)
+    assert (second.model, second.fallback) == (None, False)

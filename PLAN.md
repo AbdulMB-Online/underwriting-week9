@@ -1,6 +1,6 @@
 # Plan: Multi-Agent Homeowner's Underwriting Pipeline
 
-Linear project: https://linear.app/sanket13/project/multi-agent-underwriting-pipeline-93f44a6a990c (tickets numbered [01]-[19], SAN-42..SAN-60)
+Linear project: https://linear.app/sanket13/project/multi-agent-underwriting-pipeline-93f44a6a990c (tickets numbered [01]-[19], SAN-42..SAN-60, plus the extra ticket [20], SAN-61)
 
 ## Context
 Lab W8 (see `W8_project_requirement.pdf`) asks for a four-agent underwriting pipeline (intake -> enrichment -> risk scoring -> recommendation) with state management, tracing (agent, input, output, duration, tokens), cost/latency analysis, a simulated failure handled by retry-then-escalate, and a passing CI run. Domain: **homeowner's insurance (HO-3)**. Scope: 2 days, synthetic data that mirrors real vendor shapes. Build via TDD, Dockerized from commit 1, CI on GitHub Actions, LLM = `claude-opus-5-5-fast` on Azure AI Foundry.
@@ -115,6 +115,7 @@ A ticket is complete only when all of these hold:
 | 17 | Failure handling: retry-then-escalate (Part 5) | SAN-58 |
 | 18 | API + CLI | SAN-59 |
 | 19 | Requirements matrix, README final polish, deliverable PDF checklist | SAN-60 |
+| 20 | Fallback LLM: OpenAI adapter + FallbackLLMClient with circuit breaker (extra, beyond the W8 brief) | SAN-61 |
 
 Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by 09; 14 by 10; 17 by 14 and 15.
 

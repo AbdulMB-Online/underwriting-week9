@@ -40,9 +40,37 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 ## Contracts and LLM layer
 
 - `underwriting.models`: strict Pydantic contracts (unknown fields rejected). `CaseState` is the case record; `Decision.outcome` is exactly `APPROVE`, `DENY` or `REFER_HUMAN`. `ESCALATED` is a case status only, and requires `escalation_reason` (and carries no decision).
-- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
-- `config/pricing.yaml`: per-token prices in USD per million tokens, supplied by the project owner (never guessed). Cost calculation raises `PricingNotConfiguredError` if either price is blank. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
+- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `OpenAILLMClient` and `FallbackLLMClient` (see [Fallback LLM](#fallback-llm-openai)); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
+- `config/pricing.yaml`: per-model token prices in USD per million tokens, supplied by the project owner (never guessed). Each span is priced by the model that answered it; a model with no entry or blank prices raises `PricingNotConfiguredError`. `default_model` prices older traces that name no model. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
 - Live calls need `UW_FOUNDRY_ENDPOINT` and `UW_FOUNDRY_API_KEY` (see `.env.example`); unit tests never call the network.
+
+## Fallback LLM (OpenAI)
+
+An extra ticket beyond the W8 brief (SAN-61). If Azure AI Foundry is unavailable, a second adapter behind the same `LLMClient` port (`OpenAILLMClient`, a different vendor and model family) answers instead, so cases keep flowing. No agent code changes.
+
+**Configuration** (all optional; see [.env.example](.env.example)). The fallback is off unless a key is set.
+
+| Variable | Meaning |
+|---|---|
+| `UW_OPENAI_API_KEY` | OpenAI key. Without it there is no fallback. |
+| `UW_FALLBACK_MODEL` | Model to use; it must support tool calling. No default. A key without a model fails at startup. |
+| `UW_FALLBACK_ENABLED` | `false` switches the fallback off even when a key is set (default `true`). |
+| `UW_FALLBACK_FAILURE_THRESHOLD` / `UW_FALLBACK_COOLDOWN_SECONDS` | Circuit breaker: 3 consecutive primary outages, then skip the primary for 60s. |
+
+Also add the model's prices to `config/pricing.yaml`; a case that used the fallback cannot be costed without them.
+
+**Behaviour.**
+
+- Failover happens only on a provider outage (timeout, connection error, 429, 5xx). Schema, truncation, auth and bad-request errors are about our prompt or schema, so they are not retried on the other vendor.
+- After the threshold of consecutive primary outages the primary is skipped for the cooldown, so a long outage does not add a full Foundry timeout to every call. After the cooldown one probe call decides whether to switch back.
+- If the fallback also fails, the existing retry-then-escalate applies: 3 attempts, then `ESCALATED` with a reason and no decision.
+- A decision made on the fallback is not changed into a referral. It is made visible: each trace span records `model` and `fallback`, trace files show `model X  FALLBACK`, and `CaseState.fallback_models` lists the models. Details in [docs/design.md](docs/design.md) section 6.
+
+**Demo.** `python -m underwriting.run_cases approve --primary-down` simulates a Foundry outage (every primary call times out) and runs the case on the fallback; its trace file header says so. It needs the fallback configured.
+
+**Data protection.** Whenever the fallback answers, the applicant data in the prompt is sent to a second vendor (OpenAI). This is on top of the redaction and agreement requirements for real data in design.md section 5; the data in this project is synthetic.
+
+**Known limits.** OpenAI may score the same case differently from Foundry; the outcomes of the three captured cases on the fallback have not been recorded yet. A span that mixes models would be priced at its last model's rate (the four agents make one call each, so this does not happen today). The circuit breaker is per process.
 
 ## Risk scoring
 

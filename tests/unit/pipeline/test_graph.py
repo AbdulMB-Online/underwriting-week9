@@ -135,7 +135,7 @@ async def test_trace_shows_the_handoff(graph, sink: InMemorySpanSink) -> None:
     )
 
 
-async def test_a_failing_node_leaves_a_failed_span_and_no_later_node_runs(
+async def test_a_failing_node_leaves_a_failed_span_escalates_and_no_later_agent_runs(
     llm: FakeLLM, sink: InMemorySpanSink
 ) -> None:
     http = httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://v")
@@ -147,11 +147,12 @@ async def test_a_failing_node_leaves_a_failed_span_and_no_later_node_runs(
     )
     case = _case()
 
-    with pytest.raises(RuntimeError, match="model down"):
-        await run_pipeline(graph, case)
+    done = await run_pipeline(graph, case)
 
-    [span] = await sink.spans_for_case(case.case_id)
-    assert (span.agent_name, span.status) == ("intake_agent", SpanStatus.ERROR)
+    assert done.status is CaseStatus.ESCALATED  # a failing node escalates; it never raises
+    first, *rest = await sink.spans_for_case(case.case_id)
+    assert (first.agent_name, first.status) == ("intake_agent", SpanStatus.ERROR)
+    assert [s.agent_name for s in rest] == ["escalate_to_human"]  # no later agent ran
 
 
 def _resumable(llm: FakeLLM, sink: InMemorySpanSink):
@@ -164,29 +165,23 @@ def _resumable(llm: FakeLLM, sink: InMemorySpanSink):
     )
 
 
-async def test_retry_after_a_failed_node_resumes_without_rerunning_intake(
+async def test_a_checkpoint_with_pending_nodes_resumes_without_repeating_finished_calls(
     sink: InMemorySpanSink,
 ) -> None:
-    llm = FakeLLM([INTAKE_OUT, RuntimeError("model down")])
+    # A process that died after risk scoring leaves recommendation pending in the checkpoint.
+    base = await _scored_case(InMemorySpanSink())
+    case = base.model_copy(update={"case_id": uuid4()})
+    llm = FakeLLM([RECOMMENDATION_OUT])
     graph = _resumable(llm, sink)
-    case = _case()
-    with pytest.raises(RuntimeError, match="model down"):
-        await run_pipeline(graph, case)
+    config = {"configurable": {"thread_id": str(case.case_id)}}
+    await graph.aupdate_state(config, case, as_node="risk")  # type: ignore[arg-type]
 
-    llm.push(ENRICHMENT_OUT)
-    llm.push(RISK_OUT)
-    llm.push(RECOMMENDATION_OUT)
     resumed = await run_pipeline(graph, case)
 
     assert resumed.status is CaseStatus.DECIDED
-    assert len(llm.calls) == 5  # intake once, enrichment twice, risk once, recommendation once
-    names = [s.agent_name for s in await sink.spans_for_case(case.case_id)]
-    assert names == [
-        "intake_agent",
-        "enrichment_agent",
-        "enrichment_agent",
-        "risk_scoring_agent",
-        "recommendation_agent",
+    assert len(llm.calls) == 1  # only recommendation ran; intake, enrichment, risk were kept
+    assert [s.agent_name for s in await sink.spans_for_case(case.case_id)] == [
+        "recommendation_agent"
     ]
 
 
@@ -202,57 +197,6 @@ async def test_rerunning_a_finished_case_returns_it_without_doing_the_work_again
     assert again == first
     assert len(llm.calls) == 4
     assert len(await sink.spans_for_case(case.case_id)) == 4
-
-
-async def test_a_risk_failure_keeps_earlier_results_and_resumes_at_risk(
-    sink: InMemorySpanSink,
-) -> None:
-    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RuntimeError("model down")])
-    graph = _resumable(llm, sink)
-    case = _case()
-    with pytest.raises(RuntimeError, match="model down"):
-        await run_pipeline(graph, case)
-
-    stored = CaseState.model_validate(
-        (await graph.aget_state({"configurable": {"thread_id": str(case.case_id)}})).values
-    )
-    assert stored.status is CaseStatus.ENRICHED
-    assert stored.intake is not None and stored.enrichment is not None and stored.risk is None
-
-    llm.push(RISK_OUT)
-    llm.push(RECOMMENDATION_OUT)
-    resumed = await run_pipeline(graph, case)
-
-    assert resumed.status is CaseStatus.DECIDED
-    assert len(llm.calls) == 5  # the risk call was repeated, then recommendation ran once
-    spans = await sink.spans_for_case(case.case_id)
-    assert [(s.agent_name, s.status) for s in spans][-3:] == [
-        ("risk_scoring_agent", SpanStatus.ERROR),
-        ("risk_scoring_agent", SpanStatus.OK),
-        ("recommendation_agent", SpanStatus.OK),
-    ]
-
-
-async def test_a_recommendation_failure_keeps_earlier_results_and_resumes_at_recommendation(
-    sink: InMemorySpanSink,
-) -> None:
-    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RuntimeError("model down")])
-    graph = _resumable(llm, sink)
-    case = _case()
-    with pytest.raises(RuntimeError, match="model down"):
-        await run_pipeline(graph, case)
-
-    stored = CaseState.model_validate(
-        (await graph.aget_state({"configurable": {"thread_id": str(case.case_id)}})).values
-    )
-    assert stored.status is CaseStatus.SCORED
-    assert stored.risk is not None and stored.decision is None
-
-    llm.push(RECOMMENDATION_OUT)
-    resumed = await run_pipeline(graph, case)
-
-    assert resumed.status is CaseStatus.DECIDED
-    assert len(llm.calls) == 5  # only the recommendation call was repeated
 
 
 async def _scored_case(sink: InMemorySpanSink) -> CaseState:
@@ -286,7 +230,7 @@ _RECEIVED, _INTAKE_DONE, _ENRICHED = (
         ("recommendation_agent", "recommendation", "risk", "risk", _ENRICHED),
     ],
 )
-async def test_a_node_names_the_missing_result_and_fails_inside_a_span(
+async def test_a_node_names_the_missing_result_and_escalates_from_inside_a_span(
     llm: FakeLLM,
     sink: InMemorySpanSink,
     agent: str,
@@ -304,10 +248,15 @@ async def test_a_node_names_the_missing_result_and_fails_inside_a_span(
     # accepts without the missing section.
     await graph.aupdate_state(config, case, as_node=after)  # type: ignore[arg-type]
 
-    with pytest.raises(ValueError, match=f"^{label} is missing the {missing} result"):
-        await run_pipeline(graph, case)
+    done = await run_pipeline(graph, case)
 
-    [span] = await sink.spans_for_case(case.case_id)
+    assert done.status is CaseStatus.ESCALATED
+    assert done.escalation_reason is not None
+    assert (
+        f"{agent} failed after 1 attempt: ValueError: {label} is missing the {missing} result"
+        in (done.escalation_reason)
+    )
+    span, _escalate = await sink.spans_for_case(case.case_id)
     assert (span.agent_name, span.status) == (agent, SpanStatus.ERROR)
     assert len(llm.calls) == 0  # the agent was never called with a missing input
 

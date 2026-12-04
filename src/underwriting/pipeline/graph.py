@@ -5,7 +5,8 @@ tracer span and returns only the fields it owns; LangGraph merges them and, when
 is given, snapshots the case after every node (thread_id = case_id).
 """
 
-from typing import Any, cast
+from collections.abc import Callable, Coroutine
+from typing import Any, Protocol, cast
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
@@ -19,13 +20,24 @@ from underwriting.agents.risk import risk_scoring_agent
 from underwriting.db.checkpointer import thread_config
 from underwriting.llm import LLMClient
 from underwriting.models import CaseState, CaseStatus
+from underwriting.pipeline.resilience import FaultInjector, RetryPolicy
 from underwriting.providers import VendorClients
 from underwriting.tracing import Tracer
 
-# Deliberate, see docs/design.md: (1) a failing node only raises and records an ERROR span; setting
-# ESCALATED and syncing the `cases` row is added with retry-then-escalate (section 6, ticket [17]).
-# (2) span inputs and outputs hold applicant data in full because the lab requires them and the
-# data is synthetic; redaction is a precondition for real data (section 5).
+# Deliberate, see docs/design.md: (1) a node that keeps failing is retried with backoff, then the
+# graph routes to `escalate_to_human` (section 6); nothing escapes `run_pipeline`. (2) span inputs
+# and outputs hold applicant data in full because the lab requires them and the data is
+# synthetic; redaction is a precondition for real data (section 5).
+_MAX_REASON_CHARS = 500
+type Update = Coroutine[Any, Any, dict[str, Any]]
+type Body = Callable[[CaseState, int], Update]
+
+
+class _Node(Protocol):
+    # LangGraph's node protocol names its parameter `state`; a bare Callable would not match.
+    def __call__(self, state: CaseState) -> Update: ...
+
+
 type CaseGraph = CompiledStateGraph[CaseState, None, CaseState, CaseState]
 
 
@@ -35,32 +47,60 @@ def build_graph(
     providers: VendorClients,
     tracer: Tracer,
     checkpointer: Checkpointer = None,
+    retry: RetryPolicy | None = None,
+    faults: FaultInjector | None = None,
 ) -> CaseGraph:
-    async def intake_node(state: CaseState) -> dict[str, Any]:
+    policy = retry or RetryPolicy()
+    injector = faults or FaultInjector()
+
+    def guarded(agent: str, body: Body) -> _Node:
+        """Run `body` with retry; when it cannot succeed, return the ESCALATED update instead."""
+
+        async def node(state: CaseState) -> dict[str, Any]:
+            attempt = 1
+            while True:
+                try:
+                    return await body(state, attempt)
+                except Exception as exc:
+                    if attempt >= policy.max_attempts or not policy.is_retryable(exc):
+                        return {
+                            "status": CaseStatus.ESCALATED,
+                            "escalation_reason": _reason(agent, attempt, exc),
+                        }
+                    attempt += 1
+                    await policy.sleep(policy.delay_before(attempt))
+
+        return node
+
+    async def intake_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
             state.case_id,
             "intake_agent",
             input=state.raw_application,
             application_id=state.application_id,
+            attempt=attempt,
         ) as span:
+            injector.check("intake_agent", state.application_id)
             result = await intake_agent(state.raw_application, span.wrap(llm))
             span.set_output(result)
         return {"intake": result, "status": CaseStatus.INTAKE_DONE}
 
-    async def enrichment_node(state: CaseState) -> dict[str, Any]:
+    async def enrichment_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
             state.case_id,
             "enrichment_agent",
             input=state.intake.application if state.intake else None,
             application_id=state.application_id,
+            attempt=attempt,
         ) as span:
+            injector.check("enrichment_agent", state.application_id)
             if state.intake is None:
                 raise ValueError("enrichment is missing the intake result")
             result = await enrichment_agent(state.intake.application, span.wrap(llm), providers)
             span.set_output(result.profile)
         return {"enrichment": result.profile, "status": CaseStatus.ENRICHED}
 
-    async def risk_node(state: CaseState) -> dict[str, Any]:
+    async def risk_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
             state.case_id,
             "risk_scoring_agent",
@@ -69,7 +109,9 @@ def build_graph(
                 "enrichment": state.enrichment,
             },
             application_id=state.application_id,
+            attempt=attempt,
         ) as span:
+            injector.check("risk_scoring_agent", state.application_id)
             if state.intake is None:
                 raise ValueError("risk scoring is missing the intake result")
             if state.enrichment is None:
@@ -80,7 +122,7 @@ def build_graph(
             span.set_output(result)
         return {"risk": result, "status": CaseStatus.SCORED}
 
-    async def recommendation_node(state: CaseState) -> dict[str, Any]:
+    async def recommendation_body(state: CaseState, attempt: int) -> dict[str, Any]:
         async with tracer.span(
             state.case_id,
             "recommendation_agent",
@@ -90,7 +132,9 @@ def build_graph(
                 "risk": state.risk,
             },
             application_id=state.application_id,
+            attempt=attempt,
         ) as span:
+            injector.check("recommendation_agent", state.application_id)
             if state.intake is None:
                 raise ValueError("recommendation is missing the intake result")
             if state.enrichment is None:
@@ -103,17 +147,48 @@ def build_graph(
             span.set_output(result)
         return {"decision": result, "status": CaseStatus.DECIDED}
 
+    async def escalate_node(state: CaseState) -> dict[str, Any]:
+        """Terminal step of a failed case: a traced, visible hand-off to a human reviewer."""
+        async with tracer.span(
+            state.case_id,
+            "escalate_to_human",
+            input={"status": state.status, "escalation_reason": state.escalation_reason},
+            application_id=state.application_id,
+        ) as span:
+            span.set_output({"queue": "human_review", "reason": state.escalation_reason})
+        return {}
+
+    def route(next_node: str) -> Callable[[CaseState], str]:
+        def _route(state: CaseState) -> str:
+            return "escalate_to_human" if state.status is CaseStatus.ESCALATED else next_node
+
+        return _route
+
     builder = StateGraph(CaseState)
-    builder.add_node("intake", intake_node)
-    builder.add_node("enrichment", enrichment_node)
-    builder.add_node("risk", risk_node)
-    builder.add_node("recommendation", recommendation_node)
+    builder.add_node("intake", guarded("intake_agent", intake_body))
+    builder.add_node("enrichment", guarded("enrichment_agent", enrichment_body))
+    builder.add_node("risk", guarded("risk_scoring_agent", risk_body))
+    builder.add_node("recommendation", guarded("recommendation_agent", recommendation_body))
+    builder.add_node("escalate_to_human", escalate_node)
     builder.add_edge(START, "intake")
-    builder.add_edge("intake", "enrichment")
-    builder.add_edge("enrichment", "risk")
-    builder.add_edge("risk", "recommendation")
-    builder.add_edge("recommendation", END)
+    builder.add_conditional_edges(
+        "intake", route("enrichment"), ["enrichment", "escalate_to_human"]
+    )
+    builder.add_conditional_edges("enrichment", route("risk"), ["risk", "escalate_to_human"])
+    builder.add_conditional_edges(
+        "risk", route("recommendation"), ["recommendation", "escalate_to_human"]
+    )
+    builder.add_conditional_edges("recommendation", route(END), [END, "escalate_to_human"])
+    builder.add_edge("escalate_to_human", END)
     return builder.compile(checkpointer=checkpointer)
+
+
+def _reason(agent: str, attempts: int, exc: Exception) -> str:
+    text = " ".join(f"{type(exc).__name__}: {exc}".split())
+    if len(text) > _MAX_REASON_CHARS:
+        text = text[: _MAX_REASON_CHARS - 1] + "…"
+    plural = "attempt" if attempts == 1 else "attempts"
+    return f"{agent} failed after {attempts} {plural}: {text}"
 
 
 def _as_case(values: Any) -> CaseState:

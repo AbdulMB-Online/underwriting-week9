@@ -49,6 +49,7 @@ def _to_state(row: CaseRow) -> CaseState:
             "decision": row.decision,
             "status": row.status,
             "escalation_reason": row.escalation_reason,
+            "fallback_models": row.fallback_models,
         }
     )
 
@@ -146,6 +147,7 @@ class CaseRepository:
                     version=CaseRow.version + 1,
                     status=case.status.value,
                     escalation_reason=case.escalation_reason,
+                    fallback_models=case.fallback_models,
                     intake=_section(case, "intake"),
                     enrichment=_section(case, "enrichment"),
                     risk=_section(case, "risk"),

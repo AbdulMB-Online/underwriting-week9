@@ -41,9 +41,10 @@ def render_trace(case_id: UUID, spans: list[SpanRecord], *, full: bool = False) 
     for i, s in enumerate(own, 1):
         mark = "ok   " if s.status is SpanStatus.OK else "ERROR"
         lines.append("")
+        answered = f"  model {s.model}" + ("  FALLBACK" if s.fallback else "") if s.model else ""
         lines.append(
             f"{i}. {s.agent_name}  [{mark}]  attempt {s.attempt}  {s.duration_ms} ms  "
-            f"tokens {s.input_tokens} in / {s.output_tokens} out"
+            f"tokens {s.input_tokens} in / {s.output_tokens} out{answered}"
         )
         lines.append(f"     started: {s.started_at.isoformat()}")
         lines.append(f"     input:   {show(s.input)}")

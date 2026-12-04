@@ -374,3 +374,52 @@ async def test_langsmith_failure_on_an_llm_run_does_not_break_the_call(
 
     assert result.text == "a"
     assert sink._spans[0].input_tokens == 7  # the local trace is unaffected
+
+
+async def test_span_records_the_model_that_answered(tracer: Tracer, sink: InMemorySpanSink):
+    case_id = uuid4()
+    async with tracer.span(case_id, "risk_scoring_agent", input={}) as span:
+        await span.wrap(FakeLLM(["a"], model="primary-m")).complete(system="s", prompt="p")
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.model == "primary-m"
+    assert rec.fallback is False
+
+
+async def test_span_flags_an_answer_from_the_fallback_model(tracer: Tracer, sink: InMemorySpanSink):
+    from underwriting.llm import FallbackLLMClient, LLMTimeoutError
+
+    case_id = uuid4()
+    llm = FallbackLLMClient(
+        FakeLLM([LLMTimeoutError("down")], model="primary-m"), FakeLLM(["a"], model="fallback-m")
+    )
+    async with tracer.span(case_id, "risk_scoring_agent", input={}) as span:
+        await span.wrap(llm).complete(system="s", prompt="p")
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.model == "fallback-m"
+    assert rec.fallback is True
+
+
+async def test_span_without_an_llm_call_has_no_model(tracer: Tracer, sink: InMemorySpanSink):
+    case_id = uuid4()
+    async with tracer.span(case_id, "enrichment_agent", input={}):
+        pass
+    [rec] = await sink.spans_for_case(case_id)
+    assert rec.model is None
+    assert rec.fallback is False
+
+
+async def test_a_failed_call_on_the_fallback_is_attributed_to_its_model(
+    tracer: Tracer, sink: InMemorySpanSink
+):
+    case_id = uuid4()
+    bad = LLMSchemaError("bad json", usage=TokenUsage(input_tokens=90, output_tokens=40))
+    bad.model, bad.fallback = "fallback-m", True
+    with pytest.raises(LLMSchemaError):
+        async with tracer.span(case_id, "risk_scoring_agent", input={}) as span:
+            await span.wrap(FakeLLM([bad])).complete(system="s", prompt="p")
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert (rec.model, rec.fallback) == ("fallback-m", True)
+    assert (rec.input_tokens, rec.output_tokens) == (90, 40)

@@ -7,14 +7,23 @@ class LLMError(Exception):
     """Base class. Non-retryable by default (e.g. auth or bad request).
 
     `usage` is set when the model did answer but the answer was unusable, so tracing and cost
-    analysis still count the tokens that were spent.
+    analysis still count the tokens that were spent. `model` names the model that spent them, and
+    `fallback` says the error came from the fallback model, so cost and audit stay correct.
     """
 
     retryable: bool = False
 
-    def __init__(self, *args: object, usage: TokenUsage | None = None) -> None:
+    def __init__(
+        self,
+        *args: object,
+        usage: TokenUsage | None = None,
+        model: str | None = None,
+        fallback: bool = False,
+    ) -> None:
         super().__init__(*args)
         self.usage = usage
+        self.model = model
+        self.fallback = fallback
 
 
 class LLMTransientError(LLMError):

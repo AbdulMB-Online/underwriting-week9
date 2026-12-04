@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from underwriting.llm.client import StructuredResult, TextResult, TokenUsage
-from underwriting.llm.errors import LLMSchemaError
+from underwriting.llm.errors import LLMSchemaError, LLMTimeoutError
 
 Scripted = BaseModel | dict[str, Any] | str | Exception
 
@@ -77,3 +77,18 @@ class FakeLLM:
         except ValidationError as exc:
             raise LLMSchemaError(f"scripted output does not match {output_model.__name__}") from exc
         return StructuredResult(parsed=parsed, usage=self._usage, model=self._model)
+
+
+class OutageLLM:
+    """Simulates a provider outage: every call times out (a retryable `LLMTimeoutError`).
+
+    Used by `run_cases --primary-down` as the primary of a `FallbackLLMClient`, to demo failover.
+    """
+
+    async def complete(self, *, system: str, prompt: str) -> TextResult:
+        raise LLMTimeoutError("primary LLM is down (simulated outage)")
+
+    async def structured[T: BaseModel](
+        self, *, system: str, prompt: str, output_model: type[T]
+    ) -> StructuredResult[T]:
+        raise LLMTimeoutError("primary LLM is down (simulated outage)")

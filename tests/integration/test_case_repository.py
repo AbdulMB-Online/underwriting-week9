@@ -262,3 +262,13 @@ async def test_resaving_a_decision_refreshes_decided_at(
     )
     await repo.save_case(overridden)
     assert await decided_at() > first
+
+
+async def test_fallback_models_survive_save_and_reload(repo: CaseRepository) -> None:
+    case = await repo.create_case("APP-1", _raw())
+    assert case.fallback_models == []
+
+    saved = await repo.save_case(case.model_copy(update={"fallback_models": ["fallback-m"]}))
+
+    assert saved.fallback_models == ["fallback-m"]
+    assert (await repo.get_case(case.case_id)) == saved

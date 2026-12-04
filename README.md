@@ -13,7 +13,7 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Language | Python 3.12 | LLM/data ecosystem; pinned (`>=3.12,<3.13`) |
 | Dependencies | uv + `uv.lock` | Fast, reproducible installs |
 | Models/config | Pydantic v2, pydantic-settings, PyYAML | Typed contracts (`CaseState`, agent I/O) and env-based settings |
-| LLM | Anthropic SDK (`AsyncAnthropicFoundry`) behind an `LLMClient` Protocol, scripted `FakeLLM` for tests | Swappable, offline-testable; `claude-opus-5-5-fast` on Azure AI Foundry |
+| LLM | Anthropic SDK (`AsyncAnthropicFoundry`) behind an `LLMClient` Protocol, scripted `FakeLLM` for tests | Swappable, offline-testable; primary `claude-opus-5-5-fast` on Azure AI Foundry; optional fallback `gpt-5.5` via the OpenAI SDK (`AsyncOpenAI`), see [Fallback LLM](#fallback-llm-openai) |
 | Database | PostgreSQL 16 (Docker) | JSONB, concurrency, same engine as production |
 | Containers | Docker, Docker Compose | Same environment locally and in CI |
 | Testing | pytest, pytest-asyncio, pytest-cov | TDD, async agents, coverage |
@@ -40,9 +40,49 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 ## Contracts and LLM layer
 
 - `underwriting.models`: strict Pydantic contracts (unknown fields rejected). `CaseState` is the case record; `Decision.outcome` is exactly `APPROVE`, `DENY` or `REFER_HUMAN`. `ESCALATED` is a case status only, and requires `escalation_reason` (and carries no decision).
-- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
-- `config/pricing.yaml`: per-token prices in USD per million tokens, supplied by the project owner (never guessed). Cost calculation raises `PricingNotConfiguredError` if either price is blank. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
+- `underwriting.llm`: `LLMClient` Protocol (`complete`, `structured`) returning text/parsed output plus token usage; `FakeLLM` (scripted, records calls); `OpenAILLMClient` and `FallbackLLMClient` (see [Fallback LLM](#fallback-llm-openai)); `FoundryLLMClient` (structured output via tool use; errors mapped to retryable `LLMTimeoutError` / `LLMTransientError` (incl. 408/409/429/5xx and transport errors) / `LLMSchemaError`; output cut at `max_tokens` raises non-retryable `LLMTruncatedError`; if the model answers in text instead of calling the tool, a JSON object is parsed from it).
+- `config/pricing.yaml`: per-model token prices in USD per million tokens, supplied by the project owner (never guessed). Each span is priced by the model that answered it; a model with no entry or blank prices raises `PricingNotConfiguredError`. `default_model` prices older traces that name no model. The file is found relative to the repo, not the cwd; override with `UW_PRICING_PATH`.
 - Live calls need `UW_FOUNDRY_ENDPOINT` and `UW_FOUNDRY_API_KEY` (see `.env.example`); unit tests never call the network.
+
+## Fallback LLM (OpenAI)
+
+An extra ticket beyond the W8 brief (SAN-61). If Azure AI Foundry is unavailable, a second adapter behind the same `LLMClient` port (`OpenAILLMClient`, a different vendor and model family) answers instead, so cases keep flowing. No agent code changes.
+
+**Configuration** (all optional; see [.env.example](.env.example)). The fallback is off unless a key is set.
+
+| Variable | Meaning |
+|---|---|
+| `UW_OPENAI_API_KEY` | OpenAI key. Without it there is no fallback. |
+| `UW_FALLBACK_MODEL` | Model to use; it must support function tools on chat completions. No default; `gpt-5.5` is the one tested. A key without a model fails at startup. |
+| `UW_FALLBACK_ENABLED` | `false` switches the fallback off even when a key is set (default `true`). |
+| `UW_FALLBACK_FAILURE_THRESHOLD` / `UW_FALLBACK_COOLDOWN_SECONDS` | Circuit breaker: 3 consecutive primary outages, then skip the primary for 60s. |
+
+Also add the model's prices to `config/pricing.yaml`; a case that used the fallback cannot be costed without them.
+
+**Behaviour.**
+
+- Failover happens only on a provider outage (timeout, connection error, 429, 5xx). Schema, truncation, auth and bad-request errors are about our prompt or schema, so they are not retried on the other vendor.
+- After the threshold of consecutive primary outages the primary is skipped for the cooldown, so a long outage does not add a full Foundry timeout to every call. After the cooldown one probe call decides whether to switch back.
+- If the fallback also fails, the existing retry-then-escalate applies: 3 attempts, then `ESCALATED` with a reason and no decision.
+- A decision made on the fallback is not changed into a referral. It is made visible: each trace span records `model` and `fallback`, trace files show `model X  FALLBACK`, and `CaseState.fallback_models` lists the models. Details in [docs/design.md](docs/design.md) section 6.
+
+**Demo.** `python -m underwriting.run_cases approve --primary-down` simulates a Foundry outage (every primary call times out) and runs the case on the fallback; its trace file header says so. It needs the fallback configured.
+
+**Data protection.** Whenever the fallback answers, the applicant data in the prompt is sent to a second vendor (OpenAI). This is on top of the redaction and agreement requirements for real data in design.md section 5; the data in this project is synthetic.
+
+**Model choice and a first run.** `gpt-5.5` works with this adapter on chat completions. `gpt-6.2-sol` does not: with its default reasoning OpenAI rejects function tools on `/v1/chat/completions` (400), and it also rejects `reasoning_effort=none`, so it would need the Responses API, which the adapter does not use.
+
+The three scenarios were run with `--primary-down` on `gpt-5.5` (traces in [docs/traces/fallback/](docs/traces/fallback/), Foundry traces in [docs/traces/](docs/traces/)):
+
+| Scenario | Foundry | Fallback (`gpt-5.5`) | Latency (s) F / fallback | Cost (USD) fallback |
+|---|---|---|---|---|
+| clean_approve | APPROVE, score 0 LOW | APPROVE, score 0 LOW | 6.7 / 13.7 | 0.0389 |
+| old_roof | REFER_HUMAN, score 190 LOW | REFER_HUMAN, score 190 LOW | 9.4 / 18.0 | 0.0506 |
+| severe_multi_hazard | DENY, score 920 SEVERE | DENY, score 920 SEVERE | 9.6 / 24.8 | 0.0692 |
+
+All three outcomes matched, and every span is flagged `FALLBACK`. This is one run of three cases, not a quality comparison: the score and tier come from the deterministic scorecard, so they agree by construction. What the model can change is the intake extraction, the factor explanations, an adjustment of at most 50 points, and the recommendation text, and those were not compared line by line. The fallback was about 2 to 2.6 times slower end to end here. Its token counts are lower than Foundry's for the same cases (about 3.2k against 7.2k input per case); we did not investigate why, so do not read the lower cost as a like-for-like saving.
+
+**Known limits.** OpenAI may score other cases differently from Foundry. A span that mixes models would be priced at its last model's rate (the four agents make one call each, so this does not happen today). The circuit breaker is per process.
 
 ## Risk scoring
 

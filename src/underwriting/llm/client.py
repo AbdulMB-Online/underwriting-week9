@@ -28,12 +28,14 @@ class TextResult(BaseModel):
     text: str
     usage: TokenUsage
     model: str
+    fallback: bool = False  # True when a fallback model answered (set by FallbackLLMClient)
 
 
 class StructuredResult[T: BaseModel](BaseModel):
     parsed: T
     usage: TokenUsage
     model: str
+    fallback: bool = False
 
 
 @runtime_checkable

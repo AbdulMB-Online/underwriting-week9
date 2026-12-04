@@ -8,11 +8,13 @@ from underwriting.llm import (
     LLMClient,
     LLMSchemaError,
     LLMTimeoutError,
+    OutageLLM,
     Pricing,
     PricingNotConfiguredError,
     TokenUsage,
     load_pricing,
 )
+from underwriting.llm.pricing import PricingTable
 
 
 class Out(BaseModel):
@@ -62,11 +64,12 @@ def test_token_usage_adds() -> None:
     assert (total.input_tokens, total.output_tokens) == (4, 6)
 
 
-def test_shipped_pricing_file_is_configured() -> None:
-    pricing = load_pricing(Path("config/pricing.yaml"))
-    assert pricing.model == "claude-opus-5-5-fast"
-    assert pricing.configured
-    assert pricing.cost(TokenUsage(input_tokens=1_000_000, output_tokens=0)) > 0
+def test_shipped_pricing_file_prices_the_foundry_deployment() -> None:
+    table = load_pricing(Path("config/pricing.yaml"))
+    assert table.default_model == "claude-opus-5-5-fast"
+    price = table.for_model("claude-opus-5-5-fast")
+    assert price.configured
+    assert price.cost(TokenUsage(input_tokens=1_000_000, output_tokens=0)) > 0
 
 
 def test_unconfigured_pricing_refuses_to_compute_cost() -> None:
@@ -81,10 +84,41 @@ def test_cost_calculation() -> None:
     assert cost == pytest.approx(0.07)
 
 
-def test_load_pricing_from_file(tmp_path: Path) -> None:
+_TWO_MODELS = """
+currency: USD
+default_model: m
+models:
+  m:
+    input_per_million_tokens: 1
+    output_per_million_tokens: 2
+  fb:
+    input_per_million_tokens: null
+    output_per_million_tokens: null
+"""
+
+
+def test_load_pricing_from_file_is_per_model(tmp_path: Path) -> None:
     f = tmp_path / "p.yaml"
-    f.write_text("model: m\ninput_per_million_tokens: 1\noutput_per_million_tokens: 2\n")
-    assert load_pricing(f).configured
+    f.write_text(_TWO_MODELS)
+    table = load_pricing(f)
+    assert isinstance(table, PricingTable)
+    assert table.for_model("m").configured
+    assert table.for_model("m").model == "m"
+    assert table.for_model(None).model == "m"  # spans from before per-model pricing: default
+
+
+def test_unknown_model_has_no_price_and_says_which(tmp_path: Path) -> None:
+    f = tmp_path / "p.yaml"
+    f.write_text(_TWO_MODELS)
+    with pytest.raises(PricingNotConfiguredError, match="other-model"):
+        load_pricing(f).for_model("other-model")
+
+
+def test_model_listed_without_prices_is_not_configured(tmp_path: Path) -> None:
+    f = tmp_path / "p.yaml"
+    f.write_text(_TWO_MODELS)
+    with pytest.raises(PricingNotConfiguredError, match="fb"):
+        load_pricing(f).for_model("fb")
 
 
 def test_default_pricing_path_does_not_depend_on_cwd(
@@ -92,16 +126,19 @@ def test_default_pricing_path_does_not_depend_on_cwd(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("UW_PRICING_PATH", raising=False)
-    assert load_pricing().model == "claude-opus-5-5-fast"
+    assert load_pricing().default_model == "claude-opus-5-5-fast"
 
 
 def test_pricing_path_can_be_overridden_by_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     f = tmp_path / "other.yaml"
-    f.write_text("model: other\ninput_per_million_tokens: 1\noutput_per_million_tokens: 2\n")
+    f.write_text(
+        "default_model: other\nmodels:\n  other:\n"
+        "    input_per_million_tokens: 1\n    output_per_million_tokens: 2\n"
+    )
     monkeypatch.setenv("UW_PRICING_PATH", str(f))
-    assert load_pricing().model == "other"
+    assert load_pricing().default_model == "other"
 
 
 async def test_fake_rejects_a_script_entry_of_the_wrong_model_type() -> None:
@@ -111,3 +148,13 @@ async def test_fake_rejects_a_script_entry_of_the_wrong_model_type() -> None:
     llm = FakeLLM([Other(n=1)])
     with pytest.raises(AssertionError, match="Other"):
         await llm.structured(system="", prompt="", output_model=Out)
+
+
+async def test_outage_llm_times_out_on_every_call_like_a_provider_outage() -> None:
+    down = OutageLLM()
+    assert isinstance(down, LLMClient)
+    with pytest.raises(LLMTimeoutError) as info:
+        await down.complete(system="", prompt="")
+    assert info.value.retryable is True
+    with pytest.raises(LLMTimeoutError, match="simulated"):
+        await down.structured(system="", prompt="", output_model=Out)

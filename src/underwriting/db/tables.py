@@ -57,6 +57,7 @@ class CaseRow(Base):
     enrichment: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     risk: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     decision: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    fallback_models: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
@@ -90,6 +91,8 @@ class TraceSpanRow(Base):
     status: Mapped[str] = mapped_column(Text, server_default="ok")
     attempt: Mapped[int] = mapped_column(Integer, server_default="1")
     error: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    fallback: Mapped[bool] = mapped_column(Boolean, server_default="false")
 
 
 class DecisionRow(Base):

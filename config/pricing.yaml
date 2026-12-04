@@ -1,7 +1,17 @@
-# Per-token pricing for the Foundry deployment, USD per 1,000,000 tokens.
+# Per-token pricing per model, USD per 1,000,000 tokens.
 # Supplied by the user; do not guess or change without confirming.
-# Cost calculation raises PricingNotConfiguredError until both values are set.
-model: claude-opus-5-5-fast
+# Cost calculation raises PricingNotConfiguredError for a model with no prices, so a case that
+# ran on the fallback model cannot be costed until its prices are filled in below.
+# `default_model` prices spans that name no model (traces captured before per-model pricing).
 currency: USD
-input_per_million_tokens: 8
-output_per_million_tokens: 40
+default_model: claude-opus-5-5-fast
+models:
+  claude-opus-5-5-fast:
+    input_per_million_tokens: 8
+    output_per_million_tokens: 40
+  # Fallback (OpenAI). The key must equal UW_FALLBACK_MODEL exactly (check the API model id).
+  # Prices supplied by the owner. A model with no entry here raises PricingNotConfiguredError
+  # when a case that used it is costed.
+  gpt-5.5:
+    input_per_million_tokens: 5
+    output_per_million_tokens: 30

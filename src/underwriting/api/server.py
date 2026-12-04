@@ -15,7 +15,7 @@ from underwriting.config import Settings, export_langsmith_env
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
 from underwriting.db.repository import CaseRepository
-from underwriting.llm import FoundryLLMClient
+from underwriting.llm import build_llm
 from underwriting.pipeline import build_graph
 from underwriting.providers import VendorClients
 from underwriting.tracing import PostgresSpanSink, Tracer
@@ -41,7 +41,7 @@ def create() -> FastAPI:
                 )
             )
             graph = build_graph(
-                llm=FoundryLLMClient.from_settings(settings),
+                llm=build_llm(settings),
                 providers=VendorClients(http),
                 tracer=Tracer(sink),
                 checkpointer=saver,

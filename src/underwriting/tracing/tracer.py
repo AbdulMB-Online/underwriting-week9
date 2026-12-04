@@ -104,7 +104,7 @@ class TracingLLM:
                 self._span.add_error_usage(exc)
                 raise
             record(result, result.text)
-        self._span.add_usage(result.usage)
+        self._span.add_answer(result)
         return result
 
     async def structured[T: BaseModel](
@@ -119,7 +119,7 @@ class TracingLLM:
                 self._span.add_error_usage(exc)
                 raise
             record(result, result.parsed)
-        self._span.add_usage(result.usage)
+        self._span.add_answer(result)
         return result
 
 
@@ -127,6 +127,18 @@ class ActiveSpan:
     def __init__(self) -> None:
         self.output: Any | None = None
         self.usage = TokenUsage()
+        self.model: str | None = None  # the model that answered last
+        self.fallback_models: set[str] = set()
+
+    def add_answer(self, result: TextResult | StructuredResult[Any]) -> None:
+        self.add_usage(result.usage)
+        self.model = result.model
+        if result.fallback:
+            self.fallback_models.add(result.model)
+
+    @property
+    def used_fallback(self) -> bool:
+        return bool(self.fallback_models)
 
     def set_output(self, output: Any) -> None:
         self.output = _jsonable(output)
@@ -139,6 +151,11 @@ class ActiveSpan:
         usage = getattr(exc, "usage", None)
         if isinstance(usage, TokenUsage):
             self.add_usage(usage)
+            model = getattr(exc, "model", None)
+            if model:
+                self.model = model
+                if getattr(exc, "fallback", False):
+                    self.fallback_models.add(model)
 
     def wrap(self, llm: LLMClient) -> TracingLLM:
         return TracingLLM(llm, self)
@@ -266,6 +283,8 @@ class Tracer:
                 output=active.output,
                 input_tokens=active.usage.input_tokens,
                 output_tokens=active.usage.output_tokens,
+                model=active.model,
+                fallback=active.used_fallback,
                 **fields,
             )
             await self._sink.write(span)

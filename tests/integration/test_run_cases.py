@@ -222,3 +222,31 @@ async def test_a_skipped_case_whose_outcome_is_not_the_expected_one_is_a_mismatc
     )
 
     assert ok is False  # the stored ESCALATED outcome is not the expected APPROVE
+
+
+async def test_primary_down_completes_the_case_on_the_fallback_and_traces_it(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    secondary = FakeLLM(
+        [INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT], model="fb-model"
+    )
+
+    all_match = await run_scenarios(
+        _scripted_scenario(),
+        tmp_path,
+        Settings(database_url=test_db_url),
+        primary_down=True,
+        secondary=secondary,
+    )
+
+    assert all_match is True
+    trace = (tmp_path / "APP-UNDISCLOSED-CLAIM.txt").read_text()
+    assert "actual:   APPROVE" in trace
+    assert "fallback: fb-model" in trace.split("Trace for case")[0]
+    assert "primary" in trace.split("Trace for case")[0]  # says the outage was simulated
+    assert trace.count("model fb-model  FALLBACK") == 4  # all four agents answered on it
+    assert "escalate_to_human" not in trace
+    saved = await CaseRepository(session_factory).get_current_case("APP-UNDISCLOSED-CLAIM")
+    assert saved is not None
+    assert saved.status is CaseStatus.DECIDED
+    assert saved.fallback_models == ["fb-model"]

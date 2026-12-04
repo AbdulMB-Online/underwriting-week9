@@ -87,3 +87,27 @@ def test_full_render_aligns_continuation_lines_under_the_value() -> None:
     value_col = lines[first].index("{")
     assert lines[first + 1] == " " * value_col + '  "a": 1'  # JSON indent of 2 under the brace
     assert lines[first + 2] == " " * value_col + "}"
+
+
+def test_render_shows_the_model_and_flags_the_fallback():
+    cid = uuid4()
+    text = render_trace(
+        cid,
+        [
+            _span(cid, "intake_agent", 0, model="primary-m"),
+            _span(cid, "risk_scoring_agent", 5, model="fallback-m", fallback=True),
+        ],
+    )
+    intake, risk = (ln for ln in text.splitlines() if ln[:2] in ("1.", "2."))
+    assert "model primary-m" in intake and "FALLBACK" not in intake
+    assert "model fallback-m" in risk and "FALLBACK" in risk
+
+
+def test_render_of_a_span_without_a_model_is_unchanged():
+    cid = uuid4()
+    [line] = (
+        ln
+        for ln in render_trace(cid, [_span(cid, "intake_agent", 0)]).splitlines()
+        if ln.startswith("1.")
+    )
+    assert line.endswith("tokens 120 in / 30 out")

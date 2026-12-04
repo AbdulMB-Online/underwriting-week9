@@ -44,7 +44,11 @@ def _response(
     *, content: str | None = None, tool_args: str | None = None, finish_reason: str = "stop"
 ) -> Any:
     tool_calls = (
-        [SimpleNamespace(type="function", function=SimpleNamespace(name="emit_result", arguments=tool_args))]
+        [
+            SimpleNamespace(
+                type="function", function=SimpleNamespace(name="emit_result", arguments=tool_args)
+            )
+        ]
         if tool_args is not None
         else None
     )

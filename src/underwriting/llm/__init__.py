@@ -1,4 +1,4 @@
-"""LLM abstraction: protocol, fake, Foundry client, pricing."""
+"""LLM abstraction: protocol, fake, Foundry and OpenAI clients, fallback composite, pricing."""
 
 from underwriting.llm.client import LLMClient, StructuredResult, TextResult, TokenUsage
 from underwriting.llm.errors import (
@@ -9,11 +9,14 @@ from underwriting.llm.errors import (
     LLMTruncatedError,
 )
 from underwriting.llm.fake import FakeLLM
+from underwriting.llm.fallback import FallbackLLMClient
 from underwriting.llm.foundry import FoundryLLMClient
+from underwriting.llm.openai_client import OpenAILLMClient
 from underwriting.llm.pricing import Pricing, PricingNotConfiguredError, load_pricing
 
 __all__ = [
     "FakeLLM",
+    "FallbackLLMClient",
     "FoundryLLMClient",
     "LLMClient",
     "LLMError",
@@ -21,6 +24,7 @@ __all__ = [
     "LLMTimeoutError",
     "LLMTransientError",
     "LLMTruncatedError",
+    "OpenAILLMClient",
     "Pricing",
     "PricingNotConfiguredError",
     "StructuredResult",

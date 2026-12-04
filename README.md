@@ -2,11 +2,9 @@
 
 A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enrichment -> risk scoring -> recommendation** (approve / deny / refer to a human underwriter), built for the W8 lab. See [PLAN.md](PLAN.md) for the design and build plan.
 
-> Status: scaffold, contracts, LLM layer, mock vendor service and the intake, enrichment and risk scoring agents. Recommendation agent, pipeline and tracing are added ticket by ticket (see the Linear project).
+> Status: complete. All four agents, the LangGraph pipeline, tracing, cost/latency report, retry-then-escalate failure handling, CI, an API and CLI, and two extras beyond the brief (OpenAI fallback, demo web UI) are built. [docs/requirements_matrix.md](docs/requirements_matrix.md) maps every item of the lab brief to its ticket, test and artifact.
 
 ## Technologies
-
-**In place now**
 
 | Area | Technology | Why |
 |---|---|---|
@@ -21,17 +19,17 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Build/Make | hatchling, GNU Make | Packaging and one-command workflows |
 | Mock vendors | FastAPI + uvicorn, httpx | Separate container serving vendor-shaped, fixture-backed APIs |
 | Provider clients | httpx (`underwriting.providers.VendorClients`) | Concurrent vendor fetch with retry on 5xx/transport errors; failures become FAILED results, raw bodies kept; used by `enrichment_agent` |
+| Orchestration | LangGraph (`StateGraph`, Postgres checkpointer) | Explicit graph over the shared case record; resumable after a failure |
+| Tracing | LangSmith + local `trace_spans` table | Per agent: input, output, duration, tokens; readable trace files in `docs/traces/` |
+| Data access | SQLAlchemy 2 (async), psycopg 3, Alembic | Case-record repository and versioned migrations |
+| API | FastAPI app, run-cases CLI | Submit and inspect cases; see [API and CLI](#api-and-cli) |
+| Retry | Own `RetryPolicy` (`pipeline/resilience.py`), exponential backoff with injectable sleep | 3 attempts on retryable errors, then escalate to a human |
+| CI | GitHub Actions | Lint, types, unit with coverage gate, integration, docker build |
 
-**Planned (added in later tickets)**
+## Requirements and deliverables
 
-| Area | Technology | Ticket |
-|---|---|---|
-| Orchestration | LangGraph (`StateGraph`, Postgres checkpointer) | [12]-[14] |
-| Tracing | LangSmith + local `trace_spans` table | [11] |
-| Data access | SQLAlchemy 2 (async), psycopg 3, Alembic | [06] |
-| API | FastAPI app | [18] |
-| Retry | tenacity | [17] |
-| CI | GitHub Actions | [02] |
+- [docs/requirements_matrix.md](docs/requirements_matrix.md): every Part, deliverable and rubric row of the W8 brief mapped to ticket, test and artifact.
+- [docs/design.md](docs/design.md): state design (Part 1). [docs/cost_latency.md](docs/cost_latency.md): cost and latency analysis (Part 4). [docs/traces/](docs/traces/): captured traces for three applications.
 
 ## Design
 
@@ -83,6 +81,17 @@ The three scenarios were run with `--primary-down` on `gpt-5.5` (traces in [docs
 All three outcomes matched, and every span is flagged `FALLBACK`. This is one run of three cases, not a quality comparison: the score and tier come from the deterministic scorecard, so they agree by construction. What the model can change is the intake extraction, the factor explanations, an adjustment of at most 50 points, and the recommendation text, and those were not compared line by line. The fallback was about 2 to 2.6 times slower end to end here. Its token counts are lower than Foundry's for the same cases (about 3.2k against 7.2k input per case); we did not investigate why, so do not read the lower cost as a like-for-like saving.
 
 **Known limits.** OpenAI may score other cases differently from Foundry. A span that mixes models would be priced at its last model's rate (the four agents make one call each, so this does not happen today). The circuit breaker is per process.
+
+## API and CLI
+
+```bash
+uv run python -m underwriting.run_cases                 # approve, refer, deny; traces to docs/traces/
+uv run python -m underwriting.run_cases approve --inject-fault risk_scoring_agent   # retry 3 times, then ESCALATED
+uv run python scripts/report_cost.py                    # cost and latency per case from the traces
+uv run uvicorn underwriting.api.server:create --factory --port 8000   # API and web UI
+```
+
+`--rerun` runs an application that already has a case again as a new case; `--primary-down` demos the fallback model. The API serves `/health`, `/scenarios`, `/me`, `/auth/login`, `/auth/logout`, `POST /applications`, `GET /cases`, `GET /cases/{id}`, `GET /cases/{id}/trace` and `GET /applications/{id}/cases`.
 
 ## Risk scoring
 
@@ -166,6 +175,9 @@ uv run make format     # auto-fix lint issues and format
 | `make integration` | tests marked `integration` (need Postgres) |
 | `make test` | lint + typecheck + unit (default in the container) |
 | `make check` | `test` + integration |
+| `make docker-test` | `make check` inside Docker (compose brings up Postgres) |
+| `make live-traces` | run approve/refer/deny live and write traces to `docs/traces/` (needs Foundry settings) |
+| `make mock-vendors` | run the mock vendor service on :8001 |
 
 ## Configuration
 

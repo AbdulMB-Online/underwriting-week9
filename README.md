@@ -127,15 +127,28 @@ A small web UI is served by the same FastAPI app: plain HTML, CSS and JS in `src
 
 > **Demo-grade auth, not production auth.** Two seeded users, no registration, password reset or lockout, and HTTPS is not enforced. Sessions are signed cookies; logout also revokes that cookie's token in memory, so a copied cookie stops working, but the revocation list is lost on restart. Do not expose it to the internet.
 
-Run it (needs Postgres and the Foundry settings, like the API):
+### Setup
+
+1. **Install and start Postgres** (once): `uv sync`, then `docker compose up -d postgres`.
+2. **Create `.env`**: `cp .env.example .env`, then set these (the app refuses to start without the three login settings):
+
+   | Setting | What to put |
+   |---|---|
+   | `UW_FOUNDRY_ENDPOINT`, `UW_FOUNDRY_API_KEY` | Your Azure AI Foundry endpoint and key (submitting an application calls the model) |
+   | `UW_SESSION_SECRET` | 32+ random characters, for example `openssl rand -hex 32` |
+   | `UW_APPLICANT_PASSWORD` | Password for the `applicant` login (choose one) |
+   | `UW_UNDERWRITER_PASSWORD` | Password for the `underwriter` login (choose one) |
+
+   Optional: `LANGSMITH_*` for LangSmith traces, `UW_COOKIE_SECURE=true` behind HTTPS, `UW_SESSION_TTL_SECONDS` (default 28800, 8 hours).
+3. **Migrate the database**: `uv run alembic upgrade head` (run it again after every pull; migration 0004 adds `cases.submitted_by`).
+4. **Start the server**:
 
 ```bash
-# in .env: UW_SESSION_SECRET (32+ random characters), UW_APPLICANT_PASSWORD, UW_UNDERWRITER_PASSWORD
-uv run alembic upgrade head                     # adds cases.submitted_by (migration 0004)
 uv run uvicorn underwriting.api.server:create --factory --port 8000
 ```
 
-Open <http://localhost:8000>. The app refuses to start without the three settings above. Set `UW_COOKIE_SECURE=true` when serving over HTTPS.
+5. **Sign in** at <http://localhost:8000> as `applicant` or `underwriter` with the passwords from `.env`. As the applicant, pick a synthetic sample to fill the form and submit; then sign in as the underwriter to see the case with its score, factors and trace. The mock vendors run inside the app, so no other service is needed.
+
 
 | Login | Can do | Cannot do |
 |---|---|---|
@@ -144,12 +157,48 @@ Open <http://localhost:8000>. The app refuses to start without the three setting
 
 The applicant sees only: approved, denied (with a generic reason), or "under review". Referred and escalated cases both read "under review". This is enforced in the API (a separate response model), not just hidden in the page. A submit takes about 7 to 10 seconds because the pipeline runs inside the request, so the button is disabled while it runs; the endpoint is not idempotent (a second POST creates a second case).
 
+## Running the pipeline live
+
+Tests need no keys. A live run calls Azure AI Foundry and stores cases in Postgres.
+
+```bash
+cp .env.example .env                # set UW_FOUNDRY_ENDPOINT and UW_FOUNDRY_API_KEY; optional LANGSMITH_* for LangSmith
+docker compose up -d postgres      # run_cases calls the mock vendors in-process; the mock-vendors service is optional
+uv run alembic upgrade head         # run again after pulling: new migrations add columns
+uv run python -m underwriting.run_cases approve refer deny --out docs/traces --rerun
+uv run python scripts/report_cost.py
+```
+
+Without `--rerun`, `run_cases` skips an application that already has a finished case (and checks its stored outcome). A `ProgrammingError ... column does not exist` means the database is behind: run `alembic upgrade head`. Each run writes a trace file per application to `docs/traces/` and, when `LANGSMITH_TRACING=true`, sends the same spans to LangSmith. To read a stored case's trace: `uv run python -m underwriting.tracing <case_id>`.
+
+## Tracing
+
+Every agent attempt is one span: agent, input received, output produced, start time, duration, input and output tokens, status, attempt number, and the model that answered. Spans go to the `trace_spans` table (keyed by `case_id`) and, if enabled, to LangSmith; a tracing failure never fails a case. Code: `src/underwriting/tracing/`. Rationale and the PII decision: [docs/design.md](docs/design.md) section 5. Captured traces for three applications: [docs/traces/](docs/traces/). Cost and latency from them: [docs/cost_latency.md](docs/cost_latency.md) (batch-suitable, not real-time).
+
+## Failure handling
+
+Each agent node runs up to 3 attempts with exponential backoff (0.5 s, then 1 s). Only transient errors are retried (timeouts, rate limits, 5xx, malformed model output). If attempts run out, the case is set to `ESCALATED` with a reason, completed sections are kept, no recommendation is issued, and nothing crashes. Demo: `uv run python -m underwriting.run_cases approve --inject-fault risk_scoring_agent --rerun`. Code: `src/underwriting/pipeline/resilience.py`; details in [docs/design.md](docs/design.md) section 6.
+
+## CI
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and pull request to `main`: lint (ruff), type check (mypy), unit tests with an 85% coverage gate, integration tests against a Postgres service, and a Docker build of the dev and runtime images. CI uses `FakeLLM` only, so it needs no secrets and makes no network calls to a model. A manual `live-smoke` job (workflow dispatch) calls the real Foundry deployment.
+
+## Future scope
+
+Tracing meets the lab's observability need. Not built, and out of scope for the lab:
+
+- **Metrics:** Prometheus or OpenTelemetry counters and histograms (error, escalation and fallback rates, latency percentiles). Today cost and latency come only from `scripts/report_cost.py`, run after the fact.
+- **Structured logs:** JSON logs carrying `case_id`, instead of plain `logging`.
+- **Health checks:** a readiness check that tests the database and the model endpoint. `/health` is liveness only.
+- **Alerting and dashboards:** alerts on escalation spikes, fallback use and cost per case.
+- **Before real applicant data:** PII redaction in spans, a retention period for `trace_spans`, and a data-processing agreement with LangSmith ([docs/design.md](docs/design.md) section 5).
+
 ## Quickstart (Docker)
 
 Prerequisite: Docker with Compose.
 
 ```bash
-cp .env.example .env              # optional for now; no secrets are needed yet
+cp .env.example .env              # optional for tests; needed for live runs (see below)
 docker compose run --rm app make test      # lint + type check + unit tests
 docker compose run --rm app make check     # also runs integration tests (needs Postgres)
 docker compose down                        # stop services

@@ -1,6 +1,6 @@
 # Plan: Multi-Agent Homeowner's Underwriting Pipeline
 
-Linear project: https://linear.app/sanket13/project/multi-agent-underwriting-pipeline-93f44a6a990c (tickets numbered [01]-[19], SAN-42..SAN-60, plus the extra ticket [20], SAN-61)
+Linear project: https://linear.app/sanket13/project/multi-agent-underwriting-pipeline-93f44a6a990c (tickets numbered [01]-[19], SAN-42..SAN-60, plus the extra tickets [20], SAN-61 and [21], SAN-62)
 
 ## Context
 Lab W8 (see `W8_project_requirement.pdf`) asks for a four-agent underwriting pipeline (intake -> enrichment -> risk scoring -> recommendation) with state management, tracing (agent, input, output, duration, tokens), cost/latency analysis, a simulated failure handled by retry-then-escalate, and a passing CI run. Domain: **homeowner's insurance (HO-3)**. Scope: 2 days, synthetic data that mirrors real vendor shapes. Build via TDD, Dockerized from commit 1, CI on GitHub Actions, LLM = `claude-opus-5-5-fast` on Azure AI Foundry.
@@ -116,6 +116,7 @@ A ticket is complete only when all of these hold:
 | 18 | API + CLI | SAN-59 |
 | 19 | Requirements matrix, README final polish, deliverable PDF checklist | SAN-60 |
 | 20 | Fallback LLM: OpenAI adapter + FallbackLLMClient with circuit breaker (extra, beyond the W8 brief) | SAN-61 |
+| 21 | Simple web UI with applicant and underwriter logins (extra, beyond the W8 brief; demo-grade auth) | SAN-62 |
 
 Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by 09; 14 by 10; 17 by 14 and 15.
 
@@ -127,6 +128,7 @@ Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by
 - Foundry endpoint, API key, deployment name for `claude-opus-5-5-fast`.
 - LangSmith API key/project name (stored in `.env` and GitHub secrets; never committed).
 - Fallback (extra ticket [20]): `UW_OPENAI_API_KEY`, `UW_FALLBACK_MODEL` (`gpt-5.5` is the one tested) and its prices in `config/pricing.yaml`.
+- Web UI (extra ticket [21]): `UW_SESSION_SECRET`, `UW_APPLICANT_PASSWORD`, `UW_UNDERWRITER_PASSWORD` in `.env`. When `docs/requirements_matrix.md` is created (ticket [19]), add rows for [20] and [21] marked as beyond the brief.
 - Per-token pricing for the deployment (needed for Part 4; goes in `config/pricing.yaml`, not guessed). LangSmith cost display needs the same pricing configured.
 
 ## Verification

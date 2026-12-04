@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Underwriting demo: my applications</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Homeowner's insurance application</h1>
+    <div class="row-actions"><span id="who" class="muted"></span><button id="logout" class="secondary" type="button">Sign out</button></div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>New application</h2>
+      <label>Start from a sample
+        <select id="sample"><option value="">Choose a sample (optional)</option></select>
+      </label>
+      <form id="application-form">
+        <div class="grid">
+          <label>Application ID<input name="application_id" required></label>
+          <label>Full name<input name="structured.applicant.full_name" required></label>
+          <label>Date of birth<input name="structured.applicant.date_of_birth" type="date"></label>
+          <label>Email<input name="structured.applicant.email" type="email"></label>
+          <label>Street<input name="structured.property.address.street" required></label>
+          <label>City<input name="structured.property.address.city" required></label>
+          <label>State<input name="structured.property.address.state" required></label>
+          <label>ZIP code<input name="structured.property.address.zip_code" required></label>
+          <label>Year built<input name="structured.property.year_built" type="number"></label>
+          <label>Square feet<input name="structured.property.square_feet" type="number"></label>
+          <label>Roof material<input name="structured.property.roof_material"></label>
+          <label>Roof age (years)<input name="structured.property.roof_age_years" type="number"></label>
+          <label>Construction type<input name="structured.property.construction_type"></label>
+          <label>Occupancy<input name="structured.property.occupancy"></label>
+          <label>Dwelling coverage ($)<input name="structured.coverage.dwelling_limit" type="number" required></label>
+          <label>Deductible ($)<input name="structured.coverage.deductible" type="number" required></label>
+        </div>
+        <label>Notes<textarea name="notes" rows="3"></textarea></label>
+        <p id="form-error" class="error" role="alert"></p>
+        <button id="submit" type="submit">Submit application</button>
+        <span id="progress" class="muted"></span>
+      </form>
+      <div id="result"></div>
+    </section>
+    <section class="card">
+      <h2>My applications</h2>
+      <table>
+        <thead><tr><th>Application</th><th>Submitted</th><th>Status</th></tr></thead>
+        <tbody id="mine"></tbody>
+      </table>
+      <p id="mine-empty" class="muted"></p>
+    </section>
+  </main>
+  <script src="/static/applicant.js"></script>
+</body>
+</html>

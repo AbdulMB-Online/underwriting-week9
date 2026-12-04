@@ -1,0 +1,29 @@
+:root { --ink:#1b2430; --muted:#5b6675; --line:#d9dee5; --bg:#f5f7fa; --card:#fff; --accent:#1f5fbf; --ok:#17794a; --bad:#b3261e; --warn:#a15c00; }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; color:var(--ink); background:var(--bg); }
+header { display:flex; justify-content:space-between; align-items:center; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+header h1 { font-size:18px; margin:0; }
+main { max-width:1100px; margin:24px auto; padding:0 16px; display:grid; gap:20px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 20px; }
+.card h2 { margin:0 0 12px; font-size:16px; }
+.narrow { max-width:380px; margin:12vh auto; }
+label { display:block; font-size:13px; color:var(--muted); margin-bottom:10px; }
+input, select, textarea { display:block; width:100%; margin-top:3px; padding:7px 9px; font:inherit; border:1px solid var(--line); border-radius:5px; background:#fff; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:0 14px; }
+button { font:inherit; padding:8px 16px; border:0; border-radius:5px; background:var(--accent); color:#fff; cursor:pointer; }
+button.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); }
+button:disabled { opacity:.55; cursor:progress; }
+table { width:100%; border-collapse:collapse; }
+th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:top; }
+tr.row { cursor:pointer; }
+tr.row:hover { background:#eef3fb; }
+.badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; border:1px solid var(--line); }
+.approved, .APPROVE { color:var(--ok); border-color:var(--ok); }
+.denied, .DENY { color:var(--bad); border-color:var(--bad); }
+.under_review, .REFER_HUMAN, .ESCALATED, .flag { color:var(--warn); border-color:var(--warn); }
+.error { color:var(--bad); min-height:1.3em; }
+.muted { color:var(--muted); }
+.result { padding:12px 14px; border-radius:6px; border:1px solid var(--line); }
+pre { background:#f0f2f5; padding:8px; border-radius:5px; overflow:auto; max-height:260px; font-size:12px; white-space:pre-wrap; }
+.row-actions { display:flex; gap:10px; align-items:center; }
+.split { display:grid; grid-template-columns:1fr; gap:16px; }

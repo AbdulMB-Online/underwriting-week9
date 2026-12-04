@@ -1,6 +1,7 @@
 """Production wiring: `uvicorn underwriting.api.server:create --factory`.
 
-Needs Postgres and UW_FOUNDRY_*. Vendor lookups go to the in-process mock vendor app.
+Needs Postgres, UW_FOUNDRY_* and the UW_SESSION_SECRET / UW_*_PASSWORD login settings.
+Vendor lookups go to the in-process mock vendor app.
 """
 
 from collections.abc import AsyncIterator
@@ -11,6 +12,7 @@ from fastapi import FastAPI
 
 from mock_vendors.app import create_app as create_vendor_app
 from underwriting.api.app import Services, build_app
+from underwriting.api.auth import AuthConfig
 from underwriting.config import Settings, export_langsmith_env
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
@@ -24,6 +26,7 @@ from underwriting.tracing import PostgresSpanSink, Tracer
 def create() -> FastAPI:
     export_langsmith_env()
     settings = Settings()
+    auth = AuthConfig.from_settings(settings)  # refuses to start without the login settings
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -49,4 +52,4 @@ def create() -> FastAPI:
             app.state.services = Services(repo=CaseRepository(sessions), graph=graph, sink=sink)
             yield
 
-    return build_app(lifespan=lifespan)
+    return build_app(auth=auth, lifespan=lifespan)

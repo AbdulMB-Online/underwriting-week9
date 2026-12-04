@@ -70,6 +70,13 @@ def _risk_timeout(times: int) -> FaultInjector:
     return faults
 
 
+def test_the_default_policy_matches_the_documented_backoff() -> None:
+    policy = RetryPolicy()  # what build_graph and run_cases use
+
+    assert policy.max_attempts == 3
+    assert [policy.delay_before(n) for n in (2, 3)] == [0.5, 1.0]  # design.md section 6
+
+
 async def test_retry_policy_backs_off_exponentially() -> None:
     policy = RetryPolicy(max_attempts=4, base_delay_s=0.5)
 

@@ -111,3 +111,32 @@ async def test_a_fault_that_fails_once_recovers_and_the_case_is_decided(
     assert saved is not None and saved.status is CaseStatus.DECIDED
     trace = (tmp_path / f"{scenario.application_id}.txt").read_text()
     assert "escalate_to_human" not in trace
+
+
+async def test_a_failed_save_does_not_hide_the_outcome_the_graph_produced(
+    test_db_url: str,
+    session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken_save(self: CaseRepository, case: object) -> object:
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(CaseRepository, "save_case", broken_save)
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT])
+    [scenario] = resolve_scenarios(["clean_approve"], load_scenarios())
+
+    all_match = await run_scenarios(
+        [scenario],
+        tmp_path,
+        Settings(database_url=test_db_url),
+        llm=llm,
+        fault=InjectedFault("risk_scoring_agent", 3),
+        retry=RetryPolicy(max_attempts=3, base_delay_s=0.5, sleep=_no_sleep),
+    )
+
+    assert all_match is False  # a case that could not be saved is not a clean run
+    trace = (tmp_path / "APP-CLEAN-APPROVE.txt").read_text()
+    assert "actual:   ESCALATED" in trace  # what the pipeline really did
+    assert "escalate_to_human" in trace  # and its spans are still shown
+    assert "error:    save failed: RuntimeError: database went away" in trace

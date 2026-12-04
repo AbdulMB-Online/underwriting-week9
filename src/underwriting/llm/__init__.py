@@ -9,7 +9,7 @@ from underwriting.llm.errors import (
     LLMTruncatedError,
 )
 from underwriting.llm.factory import build_llm
-from underwriting.llm.fake import FakeLLM
+from underwriting.llm.fake import FakeLLM, OutageLLM
 from underwriting.llm.fallback import FallbackLLMClient
 from underwriting.llm.foundry import FoundryLLMClient
 from underwriting.llm.openai_client import OpenAILLMClient
@@ -26,6 +26,7 @@ __all__ = [
     "LLMTransientError",
     "LLMTruncatedError",
     "OpenAILLMClient",
+    "OutageLLM",
     "Pricing",
     "PricingNotConfiguredError",
     "StructuredResult",

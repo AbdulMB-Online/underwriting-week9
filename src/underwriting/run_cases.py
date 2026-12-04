@@ -17,7 +17,15 @@ from underwriting.config import Settings, export_langsmith_env
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
 from underwriting.db.repository import CaseRepository
-from underwriting.llm import LLMClient, LLMTimeoutError, build_llm
+from underwriting.llm import (
+    FallbackLLMClient,
+    LLMClient,
+    LLMError,
+    LLMTimeoutError,
+    OpenAILLMClient,
+    OutageLLM,
+    build_llm,
+)
 from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.pipeline import FaultInjector, RetryPolicy, build_graph, run_pipeline
 from underwriting.providers import VendorClients
@@ -97,6 +105,8 @@ def write_trace_file(
         f"actual:   {outcome}",
         f"result:   {result}",
     ]
+    if case.fallback_models:
+        header.append(f"fallback: {', '.join(case.fallback_models)}")
     if fault_note:
         header.append(f"fault:    {fault_note}")
     if error:
@@ -108,6 +118,15 @@ def write_trace_file(
         "\n".join(header) + render_trace(case.case_id, spans, full=True), encoding="utf-8"
     )
     return path
+
+
+def _fallback_from(settings: Settings) -> LLMClient:
+    if not settings.fallback_active:
+        raise LLMError(
+            "--primary-down needs a fallback: set UW_OPENAI_API_KEY and UW_FALLBACK_MODEL "
+            "(and leave UW_FALLBACK_ENABLED on)"
+        )
+    return OpenAILLMClient.from_settings(settings)
 
 
 def _error_text(exc: Exception) -> str:
@@ -124,6 +143,8 @@ async def run_scenarios(
     fault: InjectedFault | None = None,
     retry: RetryPolicy | None = None,
     rerun: bool = False,
+    primary_down: bool = False,
+    secondary: LLMClient | None = None,
 ) -> bool:
     """Run each scenario (live Foundry unless `llm` is given) and write its trace file.
 
@@ -136,6 +157,10 @@ async def run_scenarios(
     An application whose current case is finished (DECIDED or ESCALATED) is skipped unless `rerun`
     is set, and the stored outcome is still checked against the expected one. A case that never
     finished is run again. A rerun is a new case that supersedes the old one (design.md 3a).
+
+    With `primary_down`, Foundry is simulated as down (every call times out) and the fallback
+    answers instead; this replaces `llm`. The fallback is `secondary` (tests) or the OpenAI
+    client built from settings, which must be configured.
     """
     policy = retry or RetryPolicy()
     injector = FaultInjector()
@@ -148,11 +173,21 @@ async def run_scenarios(
                 times=fault.times,
             )
     escalates = fault is not None and fault.times >= policy.max_attempts
-    fault_note = (
-        f"{fault.agent} times out {fault.times}x (injected), {policy.max_attempts} attempts allowed"
-        if fault is not None
-        else None
-    )
+    notes = []
+    if fault is not None:
+        notes.append(
+            f"{fault.agent} times out {fault.times}x (injected), "
+            f"{policy.max_attempts} attempts allowed"
+        )
+    if primary_down:
+        notes.append("primary LLM down (simulated outage); the fallback model answers")
+        llm = FallbackLLMClient(
+            OutageLLM(),
+            secondary or _fallback_from(settings),
+            failure_threshold=settings.fallback_failure_threshold,
+            cooldown_seconds=settings.fallback_cooldown_seconds,
+        )
+    fault_note = "; ".join(notes) or None
     llm = llm or build_llm(settings)
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
@@ -239,6 +274,11 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="run applications that already have a case again, as a new case superseding it",
     )
+    parser.add_argument(
+        "--primary-down",
+        action="store_true",
+        help="simulate a Foundry outage so the fallback model answers (needs the fallback set up)",
+    )
     args = parser.parse_args(argv)
     export_langsmith_env()
     try:
@@ -251,7 +291,21 @@ def main(argv: list[str] | None = None) -> None:
     except UnknownScenarioError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
-    if not asyncio.run(run_scenarios(picked, args.out, Settings(), fault=fault, rerun=args.rerun)):
+    try:
+        matched = asyncio.run(
+            run_scenarios(
+                picked,
+                args.out,
+                Settings(),
+                fault=fault,
+                rerun=args.rerun,
+                primary_down=args.primary_down,
+            )
+        )
+    except LLMError as exc:  # configuration problems, before any scenario ran
+        print(f"error: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    if not matched:
         raise SystemExit(1)
 
 

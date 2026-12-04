@@ -32,3 +32,27 @@ def test_foundry_settings_default_and_secret_is_masked() -> None:
 
 def test_llm_max_tokens_default() -> None:
     assert Settings(_env_file=None).llm_max_tokens == 4096
+
+
+def test_fallback_settings_defaults_and_secret_is_masked() -> None:
+    settings = Settings(_env_file=None, openai_api_key="sk-secret")  # type: ignore[arg-type]
+    assert settings.fallback_enabled is True
+    assert settings.fallback_model is None  # the owner picks the model; never guessed
+    assert settings.fallback_failure_threshold == 3
+    assert settings.fallback_cooldown_seconds == 60.0
+    assert "sk-secret" not in repr(settings)
+
+
+def test_fallback_is_active_only_with_key_and_model_and_enabled() -> None:
+    assert Settings(_env_file=None).fallback_active is False
+    keyed = Settings(_env_file=None, openai_api_key="k")  # type: ignore[arg-type]
+    assert keyed.fallback_active is False  # no model chosen
+    ready = Settings(_env_file=None, openai_api_key="k", fallback_model="m")  # type: ignore[arg-type]
+    assert ready.fallback_active is True
+    off = Settings(
+        _env_file=None,
+        openai_api_key="k",  # type: ignore[arg-type]
+        fallback_model="m",
+        fallback_enabled=False,
+    )
+    assert off.fallback_active is False

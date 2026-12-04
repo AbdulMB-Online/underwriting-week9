@@ -18,7 +18,7 @@ from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
 from underwriting.db.repository import CaseRepository
 from underwriting.llm import FoundryLLMClient, LLMClient, LLMTimeoutError
-from underwriting.models import CaseState, RawApplication
+from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.pipeline import FaultInjector, RetryPolicy, build_graph, run_pipeline
 from underwriting.providers import VendorClients
 from underwriting.tracing import PostgresSpanSink, SpanRecord, Tracer, render_trace
@@ -29,6 +29,7 @@ SCENARIO_ALIASES = {"approve": "clean_approve", "refer": "old_roof", "deny": "se
 
 AGENT_NAMES = ("intake_agent", "enrichment_agent", "risk_scoring_agent", "recommendation_agent")
 DEFAULT_FAULT_TIMES = 3
+_FINISHED = (CaseStatus.DECIDED, CaseStatus.ESCALATED)
 
 
 class UnknownScenarioError(ValueError):
@@ -122,6 +123,7 @@ async def run_scenarios(
     llm: LLMClient | None = None,
     fault: InjectedFault | None = None,
     retry: RetryPolicy | None = None,
+    rerun: bool = False,
 ) -> bool:
     """Run each scenario (live Foundry unless `llm` is given) and write its trace file.
 
@@ -130,6 +132,10 @@ async def run_scenarios(
 
     With `fault`, the named agent times out that many times on every scenario. Once that reaches
     the retry limit the expected outcome becomes ESCALATED: a handled failure is the success case.
+
+    An application whose current case is finished (DECIDED or ESCALATED) is skipped unless `rerun`
+    is set, and the stored outcome is still checked against the expected one. A case that never
+    finished is run again. A rerun is a new case that supersedes the old one (design.md 3a).
     """
     policy = retry or RetryPolicy()
     injector = FaultInjector()
@@ -172,7 +178,19 @@ async def run_scenarios(
                 case: CaseState | None = None
                 done: CaseState | None = None
                 error: str | None = None
+                expected = "ESCALATED" if escalates else scenario.expected_outcome
                 try:
+                    existing = await repo.get_current_case(scenario.application_id)
+                    if existing is not None and existing.status in _FINISHED and not rerun:
+                        # Skipped, but not silently: a stored outcome that differs from the
+                        # expected one still fails the run.
+                        stored = outcome_of(existing)
+                        all_match &= stored == expected
+                        print(
+                            f"SKIP {scenario.key}: case {existing.case_id} is {stored}, "
+                            f"expected {expected} (use --rerun for a new case)"
+                        )
+                        continue
                     raw = RawApplication.model_validate(scenario.application)
                     case = await repo.create_case(scenario.application_id, raw)
                     done = await run_pipeline(graph, case)
@@ -185,7 +203,6 @@ async def run_scenarios(
                     except Exception as exc:
                         # keep what the pipeline produced; the failed save is reported beside it
                         error = f"save failed: {_error_text(exc)}"
-                expected = "ESCALATED" if escalates else scenario.expected_outcome
                 ok = outcome == expected and error is None
                 all_match &= ok
                 if done is None:  # failed before a case existed: nothing to trace
@@ -217,6 +234,11 @@ def main(argv: list[str] | None = None) -> None:
         metavar="AGENT[:TIMES]",
         help="make AGENT time out TIMES times (default 3) to demo retry-then-escalate",
     )
+    parser.add_argument(
+        "--rerun",
+        action="store_true",
+        help="run applications that already have a case again, as a new case superseding it",
+    )
     args = parser.parse_args(argv)
     export_langsmith_env()
     try:
@@ -229,7 +251,7 @@ def main(argv: list[str] | None = None) -> None:
     except UnknownScenarioError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
-    if not asyncio.run(run_scenarios(picked, args.out, Settings(), fault=fault)):
+    if not asyncio.run(run_scenarios(picked, args.out, Settings(), fault=fault, rerun=args.rerun)):
         raise SystemExit(1)
 
 

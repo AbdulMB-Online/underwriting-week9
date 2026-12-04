@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mock_vendors.scenarios import load_scenarios
+from mock_vendors.scenarios import Scenario, load_scenarios
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RECOMMENDATION_OUT, RISK_OUT
 from underwriting.config import Settings
 from underwriting.db.repository import CaseRepository
 from underwriting.llm import FakeLLM, LLMTruncatedError
-from underwriting.models import CaseStatus
+from underwriting.models import CaseStatus, RawApplication
 from underwriting.pipeline import RetryPolicy
 from underwriting.run_cases import InjectedFault, resolve_scenarios, run_scenarios
 
@@ -43,6 +43,12 @@ async def test_one_failing_scenario_does_not_stop_the_others(
     assert "result:   MISMATCH" in failed
     ran = (tmp_path / "APP-UNDISCLOSED-CLAIM.txt").read_text()
     assert "recommendation_agent" in ran  # the next scenario still ran all four agents
+
+
+def _scripted_scenario() -> list[Scenario]:
+    """undisclosed_claim, expecting the APPROVE that the scripted model returns."""
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    return [scenario.model_copy(update={"expected_outcome": "APPROVE"})]
 
 
 async def _no_sleep(_delay: float) -> None:
@@ -140,3 +146,79 @@ async def test_a_failed_save_does_not_hide_the_outcome_the_graph_produced(
     assert "actual:   ESCALATED" in trace  # what the pipeline really did
     assert "escalate_to_human" in trace  # and its spans are still shown
     assert "error:    save failed: RuntimeError: database went away" in trace
+
+
+async def test_an_application_with_a_case_is_skipped_unless_rerun_is_asked_for(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+    [scenario] = _scripted_scenario()
+    settings = Settings(database_url=test_db_url)
+    repo = CaseRepository(session_factory)
+    await run_scenarios([scenario], tmp_path, settings, llm=llm)
+    first = await repo.get_current_case(scenario.application_id)
+
+    again = await run_scenarios([scenario], tmp_path, settings, llm=FakeLLM([]))
+
+    assert again is True  # skipping is not a mismatch, and the model was never called
+    assert first is not None
+    current = await repo.get_current_case(scenario.application_id)
+    assert current is not None and current.case_id == first.case_id
+
+
+async def test_rerun_creates_a_new_case_that_supersedes_the_old_one(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    script = [INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT]
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    settings = Settings(database_url=test_db_url)
+    repo = CaseRepository(session_factory)
+    await run_scenarios([scenario], tmp_path, settings, llm=FakeLLM(script))
+    first = await repo.get_current_case(scenario.application_id)
+
+    await run_scenarios([scenario], tmp_path, settings, llm=FakeLLM(script), rerun=True)
+
+    assert first is not None
+    new = await repo.get_current_case(scenario.application_id)
+    assert new is not None and new.case_id != first.case_id
+    assert new.supersedes_case_id == first.case_id
+    old = await repo.get_case(first.case_id)
+    assert old is not None and old.is_current is False
+    assert old.superseded_by_case_id == new.case_id
+
+
+async def test_a_current_case_that_never_finished_is_run_again_without_rerun(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    [scenario] = _scripted_scenario()
+    repo = CaseRepository(session_factory)
+    raw = RawApplication.model_validate(scenario.application)
+    stranded = await repo.create_case(scenario.application_id, raw)  # a crashed earlier run
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+
+    ok = await run_scenarios([scenario], tmp_path, Settings(database_url=test_db_url), llm=llm)
+
+    assert ok is True
+    current = await repo.get_current_case(scenario.application_id)
+    assert current is not None and current.status is CaseStatus.DECIDED
+    assert current.supersedes_case_id == stranded.case_id
+
+
+async def test_a_skipped_case_whose_outcome_is_not_the_expected_one_is_a_mismatch(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    [scenario] = resolve_scenarios(["clean_approve"], load_scenarios())
+    repo = CaseRepository(session_factory)
+    raw = RawApplication.model_validate(scenario.application)
+    case = await repo.create_case(scenario.application_id, raw)
+    await repo.save_case(
+        case.model_copy(
+            update={"status": CaseStatus.ESCALATED, "escalation_reason": "earlier bad run"}
+        )
+    )
+
+    ok = await run_scenarios(
+        [scenario], tmp_path, Settings(database_url=test_db_url), llm=FakeLLM([])
+    )
+
+    assert ok is False  # the stored ESCALATED outcome is not the expected APPROVE

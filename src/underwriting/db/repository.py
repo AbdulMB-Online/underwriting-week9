@@ -111,6 +111,16 @@ class CaseRepository:
             row = await session.get(CaseRow, case_id)
             return None if row is None else _to_state(row)
 
+    async def list_cases_for_application(self, application_id: str) -> list[CaseState]:
+        """Every run of the application, newest first."""
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(CaseRow)
+                .where(CaseRow.application_id == application_id)
+                .order_by(CaseRow.created_at.desc(), CaseRow.case_id)
+            )
+            return [_to_state(r) for r in rows]
+
     async def get_current_case(self, application_id: str) -> CaseState | None:
         async with self._sessions() as session:
             row = await session.scalar(

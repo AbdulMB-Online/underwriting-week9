@@ -186,3 +186,39 @@ async def test_an_escalated_run_is_returned_and_saved_not_a_server_error(
     assert body["escalation_reason"] and body["decision"] is None
     saved = await repo.get_current_case(RAW.application_id)
     assert saved is not None and saved.status is CaseStatus.ESCALATED
+
+
+async def test_a_pipeline_crash_escalates_the_new_case_instead_of_stranding_it(
+    client: Client, repo: CaseRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def crash(graph: object, case: object) -> object:
+        raise RuntimeError("graph exploded")
+
+    monkeypatch.setattr("underwriting.api.app.run_pipeline", crash)
+    async with client([]) as http:
+        response = await http.post("/applications", json=APPLICATION)
+
+    assert response.status_code == 201  # handled: flagged for a human, not a 500
+    body = response.json()
+    assert body["status"] == CaseStatus.ESCALATED
+    assert "graph exploded" in body["escalation_reason"]
+    assert body["decision"] is None
+    saved = await repo.get_current_case(RAW.application_id)
+    assert saved is not None and saved.case_id == body["case_id"]
+    assert saved.status is CaseStatus.ESCALATED
+
+
+async def test_when_even_the_escalation_cannot_be_saved_the_error_names_the_case(
+    client: Client, repo: CaseRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken_save(self: CaseRepository, case: object) -> object:
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(CaseRepository, "save_case", broken_save)
+    async with client(FULL_RUN) as http:
+        response = await http.post("/applications", json=APPLICATION)
+
+    assert response.status_code == 503
+    stranded = await repo.get_current_case(RAW.application_id)
+    assert stranded is not None
+    assert str(stranded.case_id) in response.json()["detail"]  # the client can look it up

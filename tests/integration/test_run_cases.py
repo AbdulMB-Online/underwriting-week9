@@ -10,7 +10,7 @@ from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RECOMMENDATION_OUT, 
 from underwriting.config import Settings
 from underwriting.db.repository import CaseRepository
 from underwriting.llm import FakeLLM, LLMTruncatedError
-from underwriting.models import CaseStatus
+from underwriting.models import CaseStatus, RawApplication
 from underwriting.pipeline import RetryPolicy
 from underwriting.run_cases import InjectedFault, resolve_scenarios, run_scenarios
 
@@ -179,3 +179,40 @@ async def test_rerun_creates_a_new_case_that_supersedes_the_old_one(
     old = await repo.get_case(first.case_id)
     assert old is not None and old.is_current is False
     assert old.superseded_by_case_id == new.case_id
+
+
+async def test_a_current_case_that_never_finished_is_run_again_without_rerun(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    repo = CaseRepository(session_factory)
+    raw = RawApplication.model_validate(scenario.application)
+    stranded = await repo.create_case(scenario.application_id, raw)  # a crashed earlier run
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+
+    ok = await run_scenarios([scenario], tmp_path, Settings(database_url=test_db_url), llm=llm)
+
+    assert ok is True
+    current = await repo.get_current_case(scenario.application_id)
+    assert current is not None and current.status is CaseStatus.DECIDED
+    assert current.supersedes_case_id == stranded.case_id
+
+
+async def test_a_skipped_case_whose_outcome_is_not_the_expected_one_is_a_mismatch(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    [scenario] = resolve_scenarios(["clean_approve"], load_scenarios())
+    repo = CaseRepository(session_factory)
+    raw = RawApplication.model_validate(scenario.application)
+    case = await repo.create_case(scenario.application_id, raw)
+    await repo.save_case(
+        case.model_copy(
+            update={"status": CaseStatus.ESCALATED, "escalation_reason": "earlier bad run"}
+        )
+    )
+
+    ok = await run_scenarios(
+        [scenario], tmp_path, Settings(database_url=test_db_url), llm=FakeLLM([])
+    )
+
+    assert ok is False  # the stored ESCALATED outcome is not the expected APPROVE

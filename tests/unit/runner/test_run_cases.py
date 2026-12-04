@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 from mock_vendors.scenarios import load_scenarios
+from underwriting import run_cases
 from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.run_cases import (
     SCENARIO_ALIASES,
@@ -136,3 +137,22 @@ def test_inject_fault_spec_names_an_agent_and_a_failure_count() -> None:
 def test_a_bad_inject_fault_spec_is_rejected_with_a_reason(spec: str) -> None:
     with pytest.raises(ValueError, match="inject-fault"):
         parse_inject_fault(spec)
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"), [(["approve"], False), (["approve", "--rerun"], True)]
+)
+def test_rerun_flag_is_passed_to_the_runner(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], expected: bool
+) -> None:
+    seen: dict[str, object] = {}
+
+    async def fake_run_scenarios(*args: object, **kwargs: object) -> bool:
+        seen.update(kwargs)
+        return True
+
+    monkeypatch.setattr(run_cases, "run_scenarios", fake_run_scenarios)
+
+    run_cases.main(argv)
+
+    assert seen["rerun"] is expected

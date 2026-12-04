@@ -140,3 +140,42 @@ async def test_a_failed_save_does_not_hide_the_outcome_the_graph_produced(
     assert "actual:   ESCALATED" in trace  # what the pipeline really did
     assert "escalate_to_human" in trace  # and its spans are still shown
     assert "error:    save failed: RuntimeError: database went away" in trace
+
+
+async def test_an_application_with_a_case_is_skipped_unless_rerun_is_asked_for(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    settings = Settings(database_url=test_db_url)
+    repo = CaseRepository(session_factory)
+    await run_scenarios([scenario], tmp_path, settings, llm=llm)
+    first = await repo.get_current_case(scenario.application_id)
+
+    again = await run_scenarios([scenario], tmp_path, settings, llm=FakeLLM([]))
+
+    assert again is True  # skipping is not a mismatch, and the model was never called
+    assert first is not None
+    current = await repo.get_current_case(scenario.application_id)
+    assert current is not None and current.case_id == first.case_id
+
+
+async def test_rerun_creates_a_new_case_that_supersedes_the_old_one(
+    test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    script = [INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT]
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    settings = Settings(database_url=test_db_url)
+    repo = CaseRepository(session_factory)
+    await run_scenarios([scenario], tmp_path, settings, llm=FakeLLM(script))
+    first = await repo.get_current_case(scenario.application_id)
+
+    await run_scenarios([scenario], tmp_path, settings, llm=FakeLLM(script), rerun=True)
+
+    assert first is not None
+    new = await repo.get_current_case(scenario.application_id)
+    assert new is not None and new.case_id != first.case_id
+    assert new.supersedes_case_id == first.case_id
+    old = await repo.get_case(first.case_id)
+    assert old is not None and old.is_current is False
+    assert old.superseded_by_case_id == new.case_id

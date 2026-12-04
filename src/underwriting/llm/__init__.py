@@ -8,6 +8,7 @@ from underwriting.llm.errors import (
     LLMTransientError,
     LLMTruncatedError,
 )
+from underwriting.llm.factory import build_llm
 from underwriting.llm.fake import FakeLLM
 from underwriting.llm.fallback import FallbackLLMClient
 from underwriting.llm.foundry import FoundryLLMClient
@@ -30,5 +31,6 @@ __all__ = [
     "StructuredResult",
     "TextResult",
     "TokenUsage",
+    "build_llm",
     "load_pricing",
 ]

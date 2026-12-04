@@ -17,7 +17,7 @@ from underwriting.config import Settings, export_langsmith_env
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
 from underwriting.db.repository import CaseRepository
-from underwriting.llm import FoundryLLMClient, LLMClient, LLMTimeoutError
+from underwriting.llm import LLMClient, LLMTimeoutError, build_llm
 from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.pipeline import FaultInjector, RetryPolicy, build_graph, run_pipeline
 from underwriting.providers import VendorClients
@@ -153,7 +153,7 @@ async def run_scenarios(
         if fault is not None
         else None
     )
-    llm = llm or FoundryLLMClient.from_settings(settings)
+    llm = llm or build_llm(settings)
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
     sink = PostgresSpanSink(sessions)

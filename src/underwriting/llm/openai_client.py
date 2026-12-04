@@ -15,6 +15,7 @@ import httpx
 import openai
 from pydantic import BaseModel, ValidationError
 
+from underwriting.config import Settings
 from underwriting.llm.client import StructuredResult, TextResult, TokenUsage
 from underwriting.llm.errors import (
     LLMError,
@@ -47,6 +48,19 @@ class OpenAILLMClient:
         self._client = client
         self._model = model
         self._max_tokens = max_tokens
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "OpenAILLMClient":
+        if settings.openai_api_key is None:
+            raise LLMError("UW_OPENAI_API_KEY must be set")
+        if not settings.fallback_model:
+            raise LLMError("UW_FALLBACK_MODEL must be set (a model that supports tool calling)")
+        client = openai.AsyncOpenAI(
+            api_key=settings.openai_api_key.get_secret_value(),
+            timeout=settings.llm_timeout_seconds,
+            max_retries=0,  # retries belong to our retry-then-escalate policy, not the SDK
+        )
+        return cls(client=client, model=settings.fallback_model, max_tokens=settings.llm_max_tokens)
 
     @staticmethod
     def _usage(response: Any) -> TokenUsage:

@@ -19,6 +19,18 @@ class Settings(BaseSettings):
     foundry_endpoint: str | None = None
     foundry_api_key: SecretStr | None = None
     foundry_deployment: str = "claude-opus-5-5-fast"
+    # Fallback provider (OpenAI). Off unless a key AND a model are set; the owner picks the model.
+    openai_api_key: SecretStr | None = None
+    fallback_model: str | None = None
+    fallback_enabled: bool = True
+    fallback_failure_threshold: int = 3
+    fallback_cooldown_seconds: float = 60.0
+
+    @property
+    def fallback_active(self) -> bool:
+        return (
+            self.fallback_enabled and self.openai_api_key is not None and bool(self.fallback_model)
+        )
 
 
 def export_langsmith_env(env_file: Path = Path(".env")) -> None:

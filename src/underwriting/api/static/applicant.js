@@ -25,6 +25,13 @@ function setPath(object, path, value) {
   parent[last] = value;
 }
 
+function deletePath(object, path) {
+  const keys = path.split(".");
+  const last = keys.pop();
+  const parent = keys.reduce((o, k) => (o == null ? undefined : o[k]), object);
+  if (parent != null) delete parent[last];
+}
+
 function fields() {
   return Array.from(form.querySelectorAll("input[name], textarea[name]"));
 }
@@ -39,7 +46,10 @@ function fillForm(application) {
 function collect() {
   const application = base ? JSON.parse(JSON.stringify(base)) : { structured: {} };
   for (const field of fields()) {
-    if (field.value === "") continue;
+    if (field.value === "") {
+      deletePath(application, field.name); // a cleared box must not keep the sample's value
+      continue;
+    }
     setPath(application, field.name, field.type === "number" ? Number(field.value) : field.value);
   }
   return application;
@@ -59,9 +69,17 @@ function showResult(view) {
   resultBox.append(box);
 }
 
+function signIn() {
+  window.location.href = "/";
+}
+
 async function loadMine() {
   const response = await fetch("/cases");
-  if (!response.ok) return;
+  if (response.status === 401) return signIn();
+  if (!response.ok) {
+    document.getElementById("mine-empty").textContent = "Could not load your applications.";
+    return;
+  }
   const cases = await response.json();
   const rows = cases.map((c) => {
     const row = document.createElement("tr");
@@ -76,7 +94,8 @@ async function loadMine() {
 
 async function loadSamples() {
   const response = await fetch("/scenarios");
-  if (!response.ok) return;
+  if (response.status === 401) return signIn();
+  if (!response.ok) return; // the samples are optional: the form still works
   const select = document.getElementById("sample");
   const scenarios = await response.json();
   for (const scenario of scenarios) {
@@ -104,8 +123,13 @@ form.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(collect()),
     });
-    if (response.status === 409) {
+    if (response.status === 401) {
+      signIn(); // the session ended while the form was open
+      return;
+    } else if (response.status === 409) {
       formError.textContent = "This application ID is already in use. Choose another.";
+    } else if (response.status >= 500) {
+      formError.textContent = "Something went wrong on our side. Please try again in a moment.";
     } else if (!response.ok) {
       formError.textContent = "Your application could not be submitted. Please check the form.";
     } else {

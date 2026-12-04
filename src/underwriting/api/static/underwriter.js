@@ -47,13 +47,34 @@ function table(headers, rows) {
   return t;
 }
 
+function showError(message) {
+  document.getElementById("error").textContent = message;
+}
+
+// True when the response was a failure that has been dealt with (the caller should stop).
+function failed(response, what) {
+  if (response.status === 401 || response.status === 403) {
+    window.location.href = "/"; // no session, or not an underwriter: sign in again
+    return true;
+  }
+  if (!response.ok) {
+    showError("Could not load " + what + " (error " + response.status + "). Please try again.");
+    return true;
+  }
+  showError("");
+  return false;
+}
+
 async function loadCases() {
   const query = filter.value ? "?status=" + encodeURIComponent(filter.value) : "";
-  const response = await fetch("/cases" + query);
-  if (response.status === 401) {
-    window.location.href = "/";
+  let response;
+  try {
+    response = await fetch("/cases" + query);
+  } catch (e) {
+    showError("Could not reach the server.");
     return;
   }
+  if (failed(response, "the cases")) return;
   const cases = await response.json();
   const rows = cases.map((c) => {
     const row = el("tr", undefined, "row");
@@ -122,11 +143,17 @@ function traceSection(spans) {
 }
 
 async function openCase(caseId) {
-  const [caseResponse, traceResponse] = await Promise.all([
-    fetch("/cases/" + caseId),
-    fetch("/cases/" + caseId + "/trace"),
-  ]);
-  if (!caseResponse.ok) return;
+  let caseResponse, traceResponse;
+  try {
+    [caseResponse, traceResponse] = await Promise.all([
+      fetch("/cases/" + caseId),
+      fetch("/cases/" + caseId + "/trace"),
+    ]);
+  } catch (e) {
+    showError("Could not reach the server.");
+    return;
+  }
+  if (failed(caseResponse, "the case")) return;
   const c = await caseResponse.json();
   const spans = traceResponse.ok ? await traceResponse.json() : [];
   document.getElementById("detail-title").textContent =

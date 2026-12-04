@@ -172,9 +172,8 @@ async def test_the_password_check_does_not_run_on_the_event_loop(
 async def test_a_copied_cookie_stops_working_once_its_owner_logs_out(client: Client) -> None:
     async with client(user="underwriter") as http:
         copied = http.cookies[SESSION_COOKIE]
-        await http.post("/auth/logout")
-    async with client() as elsewhere:
-        replay = await elsewhere.get("/me", headers={"Cookie": f"{SESSION_COOKIE}={copied}"})
+        await http.post("/auth/logout")  # the browser's cookie is cleared; the copy is not
+        replay = await http.get("/me", headers={"Cookie": f"{SESSION_COOKIE}={copied}"})
 
     assert replay.status_code == 401
 

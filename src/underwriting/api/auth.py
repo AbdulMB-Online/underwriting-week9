@@ -10,7 +10,9 @@ import binascii
 import hashlib
 import hmac
 import json
+import math
 import os
+import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from underwriting.config import Settings
 
 SESSION_COOKIE = "uw_session"
 MIN_SECRET_CHARS = 32
+MAX_TOKEN_CHARS = 1024
 
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
@@ -106,7 +109,12 @@ def _unb64(text: str) -> bytes:
 
 
 class SessionSigner:
-    """`username.expiry` signed with HMAC-SHA256; anything else reads as no session."""
+    """`{user, id, expiry}` signed with HMAC-SHA256; anything else reads as no session.
+
+    Tokens are stateless, so logout revokes by token id in memory: a copied cookie stops working,
+    other sessions of the same user do not. The list forgets a token once it would have expired
+    anyway and is empty after a restart (a restart revives a revoked cookie until it expires).
+    """
 
     def __init__(
         self,
@@ -118,27 +126,61 @@ class SessionSigner:
         self._key = secret.get_secret_value().encode()
         self._ttl = ttl_seconds
         self._clock = clock
+        self._revoked: dict[str, float] = {}  # token id -> its expiry
+
+    @property
+    def revoked_count(self) -> int:
+        return len(self._revoked)
 
     def _sign(self, body: str) -> str:
         return _b64(hmac.new(self._key, body.encode(), hashlib.sha256).digest())
 
     def issue(self, username: str) -> str:
-        payload = {"u": username, "exp": self._clock() + self._ttl}
+        payload = {
+            "u": username,
+            "jti": secrets.token_urlsafe(12),
+            "exp": self._clock() + self._ttl,
+        }
         body = _b64(json.dumps(payload, separators=(",", ":")).encode())
         return f"{body}.{self._sign(body)}"
 
-    def read(self, token: str) -> str | None:
+    def _parse(self, token: str) -> tuple[str, str, float] | None:
+        """(username, token id, expiry) of a genuinely signed, well-formed token."""
+        if len(token) > MAX_TOKEN_CHARS:
+            return None
         body, dot, signature = token.partition(".")
         if not dot or not hmac.compare_digest(self._sign(body).encode(), signature.encode()):
             return None
         try:
             payload = json.loads(_unb64(body))
-            username, expires = payload["u"], float(payload["exp"])
+            username, token_id, raw_expiry = payload["u"], payload["jti"], payload["exp"]
+            expires = float(raw_expiry)
         except (ValueError, KeyError, TypeError, binascii.Error):
             return None
-        if not isinstance(username, str) or self._clock() >= expires:
+        if (
+            not isinstance(username, str)
+            or not isinstance(token_id, str)
+            or isinstance(raw_expiry, bool)
+            or not math.isfinite(expires)
+        ):
+            return None
+        return username, token_id, expires
+
+    def read(self, token: str) -> str | None:
+        now = self._clock()
+        self._revoked = {i: exp for i, exp in self._revoked.items() if exp > now}
+        parsed = self._parse(token)
+        if parsed is None:
+            return None
+        username, token_id, expires = parsed
+        if now >= expires or token_id in self._revoked:
             return None
         return username
+
+    def revoke(self, token: str) -> None:
+        parsed = self._parse(token)
+        if parsed is not None:
+            self._revoked[parsed[1]] = parsed[2]
 
 
 # -- users -------------------------------------------------------------------------------------

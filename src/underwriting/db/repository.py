@@ -17,6 +17,10 @@ class CaseNotFoundError(LookupError):
     pass
 
 
+class ApplicationOwnedError(RuntimeError):
+    """The application's current case belongs to someone else; submitting would supersede it."""
+
+
 class StaleCaseError(RuntimeError):
     """The case was saved by someone else since it was read."""
 
@@ -71,16 +75,26 @@ class CaseRepository:
         submitted_by: str | None = None,
     ) -> CaseState:
         """Create a case. Any current case for the application is superseded in the same
-        transaction; its only changes are `is_current` and `superseded_by_case_id`."""
+        transaction; its only changes are `is_current` and `superseded_by_case_id`.
+
+        Raises `ApplicationOwnedError` if `submitted_by` is set and the current case is owned by
+        a different login. The check shares the transaction and lock with the supersede."""
         async with self._sessions() as session, session.begin():
             # FOR UPDATE locks nothing when the application has no case yet, so serialize
             # all creates for one application on a transaction-scoped advisory lock.
             await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(application_id))))
-            previous_id = await session.scalar(
-                select(CaseRow.case_id)
-                .where(CaseRow.application_id == application_id, CaseRow.is_current)
-                .with_for_update()
-            )
+            previous = (
+                await session.execute(
+                    select(CaseRow.case_id, CaseRow.submitted_by)
+                    .where(CaseRow.application_id == application_id, CaseRow.is_current)
+                    .with_for_update()
+                )
+            ).one_or_none()
+            previous_id = None if previous is None else previous.case_id
+            # A logged-in submitter may only supersede their own case (a case with no owner
+            # counts as someone else's). Callers without a login, such as the batch runner, may.
+            if previous is not None and submitted_by not in (None, previous.submitted_by):
+                raise ApplicationOwnedError(application_id)
             new = CaseState(
                 application_id=application_id,
                 raw_application=raw_application,

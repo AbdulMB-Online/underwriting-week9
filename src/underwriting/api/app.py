@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -22,7 +23,7 @@ from underwriting.api.views import (
     summarize,
     to_applicant_view,
 )
-from underwriting.db.repository import CaseRepository
+from underwriting.db.repository import ApplicationOwnedError, CaseRepository
 from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.pipeline import run_pipeline
 from underwriting.pipeline.graph import CaseGraph
@@ -154,7 +155,8 @@ def build_app(
     @app.post("/auth/login")
     async def login(body: LoginRequest, request: Request, response: Response) -> dict[str, str]:
         sessions: Sessions = request.app.state.sessions
-        user = sessions.users.authenticate(body.username, body.password)
+        # scrypt is tens of milliseconds of CPU: keep it off the event loop.
+        user = await run_in_threadpool(sessions.users.authenticate, body.username, body.password)
         if user is None:
             raise HTTPException(status_code=401, detail="invalid username or password")
         response.set_cookie(
@@ -173,6 +175,7 @@ def build_app(
     @app.post("/auth/logout")
     async def logout(_: CurrentUser, request: Request, response: Response) -> dict[str, str]:
         sessions: Sessions = request.app.state.sessions
+        sessions.signer.revoke(request.cookies.get(SESSION_COOKIE, ""))  # a copy stops working too
         response.delete_cookie(
             SESSION_COOKIE,
             path="/",
@@ -202,13 +205,12 @@ def build_app(
     ) -> ApplicantCaseView:
         """Run the pipeline on a new case. An earlier case for the application is superseded."""
         repo, graph = _services(request).repo, _services(request).graph
-        existing = await repo.get_current_case(application.application_id)
-        if existing is not None and existing.submitted_by != user.username:
-            # Submitting would supersede someone else's case.
-            raise HTTPException(status_code=409, detail="application id is already in use")
-        case = await repo.create_case(
-            application.application_id, application, submitted_by=user.username
-        )
+        try:
+            case = await repo.create_case(
+                application.application_id, application, submitted_by=user.username
+            )
+        except ApplicationOwnedError as exc:  # raised under the create's own lock: no race
+            raise HTTPException(status_code=409, detail="application id is already in use") from exc
         try:
             done = await run_pipeline(graph, case)
             # The graph returns the final case; persisting it is the caller's job (design.md 6).

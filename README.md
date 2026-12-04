@@ -116,7 +116,7 @@ Run it with `docker compose up mock-vendors` or `make mock-vendors`.
 
 A small web UI is served by the same FastAPI app: plain HTML, CSS and JS in `src/underwriting/api/static/`, no build step.
 
-> **Demo-grade auth, not production auth.** Two seeded users, no registration, password reset or lockout, and HTTPS is not enforced. Sessions are stateless signed cookies, so logout only clears the cookie. Do not expose it to the internet.
+> **Demo-grade auth, not production auth.** Two seeded users, no registration, password reset or lockout, and HTTPS is not enforced. Sessions are signed cookies; logout also revokes that cookie's token in memory, so a copied cookie stops working, but the revocation list is lost on restart. Do not expose it to the internet.
 
 Run it (needs Postgres and the Foundry settings, like the API):
 

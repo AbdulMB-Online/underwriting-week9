@@ -13,7 +13,7 @@ A four-agent homeowner's (HO-3) insurance underwriting pipeline: **intake -> enr
 | Language | Python 3.12 | LLM/data ecosystem; pinned (`>=3.12,<3.13`) |
 | Dependencies | uv + `uv.lock` | Fast, reproducible installs |
 | Models/config | Pydantic v2, pydantic-settings, PyYAML | Typed contracts (`CaseState`, agent I/O) and env-based settings |
-| LLM | Anthropic SDK (`AsyncAnthropicFoundry`) behind an `LLMClient` Protocol, scripted `FakeLLM` for tests | Swappable, offline-testable; `claude-opus-5-5-fast` on Azure AI Foundry |
+| LLM | Anthropic SDK (`AsyncAnthropicFoundry`) behind an `LLMClient` Protocol, scripted `FakeLLM` for tests | Swappable, offline-testable; primary `claude-opus-5-5-fast` on Azure AI Foundry; optional fallback `gpt-5.5` via the OpenAI SDK (`AsyncOpenAI`), see [Fallback LLM](#fallback-llm-openai) |
 | Database | PostgreSQL 16 (Docker) | JSONB, concurrency, same engine as production |
 | Containers | Docker, Docker Compose | Same environment locally and in CI |
 | Testing | pytest, pytest-asyncio, pytest-cov | TDD, async agents, coverage |
@@ -53,7 +53,7 @@ An extra ticket beyond the W8 brief (SAN-61). If Azure AI Foundry is unavailable
 | Variable | Meaning |
 |---|---|
 | `UW_OPENAI_API_KEY` | OpenAI key. Without it there is no fallback. |
-| `UW_FALLBACK_MODEL` | Model to use; it must support tool calling. No default. A key without a model fails at startup. |
+| `UW_FALLBACK_MODEL` | Model to use; it must support function tools on chat completions. No default; `gpt-5.5` is the one tested. A key without a model fails at startup. |
 | `UW_FALLBACK_ENABLED` | `false` switches the fallback off even when a key is set (default `true`). |
 | `UW_FALLBACK_FAILURE_THRESHOLD` / `UW_FALLBACK_COOLDOWN_SECONDS` | Circuit breaker: 3 consecutive primary outages, then skip the primary for 60s. |
 
@@ -70,7 +70,19 @@ Also add the model's prices to `config/pricing.yaml`; a case that used the fallb
 
 **Data protection.** Whenever the fallback answers, the applicant data in the prompt is sent to a second vendor (OpenAI). This is on top of the redaction and agreement requirements for real data in design.md section 5; the data in this project is synthetic.
 
-**Known limits.** OpenAI may score the same case differently from Foundry; the outcomes of the three captured cases on the fallback have not been recorded yet. A span that mixes models would be priced at its last model's rate (the four agents make one call each, so this does not happen today). The circuit breaker is per process.
+**Model choice and a first run.** `gpt-5.5` works with this adapter on chat completions. `gpt-6.2-sol` does not: with its default reasoning OpenAI rejects function tools on `/v1/chat/completions` (400), and it also rejects `reasoning_effort=none`, so it would need the Responses API, which the adapter does not use.
+
+The three scenarios were run with `--primary-down` on `gpt-5.5` (traces in [docs/traces/fallback/](docs/traces/fallback/), Foundry traces in [docs/traces/](docs/traces/)):
+
+| Scenario | Foundry | Fallback (`gpt-5.5`) | Latency (s) F / fallback | Cost (USD) fallback |
+|---|---|---|---|---|
+| clean_approve | APPROVE, score 0 LOW | APPROVE, score 0 LOW | 6.7 / 13.7 | 0.0389 |
+| old_roof | REFER_HUMAN, score 190 LOW | REFER_HUMAN, score 190 LOW | 9.4 / 18.0 | 0.0506 |
+| severe_multi_hazard | DENY, score 920 SEVERE | DENY, score 920 SEVERE | 9.6 / 24.8 | 0.0692 |
+
+All three outcomes matched, and every span is flagged `FALLBACK`. This is one run of three cases, not a quality comparison: the score and tier come from the deterministic scorecard, so they agree by construction. What the model can change is the intake extraction, the factor explanations, an adjustment of at most 50 points, and the recommendation text, and those were not compared line by line. The fallback was about 2 to 2.6 times slower end to end here. Its token counts are lower than Foundry's for the same cases (about 3.2k against 7.2k input per case); we did not investigate why, so do not read the lower cost as a like-for-like saving.
+
+**Known limits.** OpenAI may score other cases differently from Foundry. A span that mixes models would be priced at its last model's rate (the four agents make one call each, so this does not happen today). The circuit breaker is per process.
 
 ## Risk scoring
 

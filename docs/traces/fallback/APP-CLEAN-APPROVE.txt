@@ -1,0 +1,510 @@
+Application: APP-CLEAN-APPROVE  (clean_approve)
+Scenario:    Newer home, no claims, low hazard, strong score: straightforward approve.
+case_id:  6ae65b3c-010a-4ce3-a7e9-96a01e16f880
+expected: APPROVE
+actual:   APPROVE
+result:   MATCH
+fallback: gpt-5.5
+fault:    primary LLM down (simulated outage); the fallback model answers
+Trace for case 6ae65b3c-010a-4ce3-a7e9-96a01e16f880
+4 spans, 13691 ms, 3177 tokens in / 767 out
+
+1. intake_agent  [ok   ]  attempt 1  3575 ms  tokens 1181 in / 188 out  model gpt-5.5  FALLBACK
+     started: 2026-12-04T01:51:18.243797+00:00
+     input:   {
+                "notes": "Standard renewal-style new business request. No special circumstances.",
+                "structured": {
+                  "coverage": {
+                    "deductible": 1000,
+                    "dwelling_limit": 380000,
+                    "wind_hail_deductible_pct": 1.0
+                  },
+                  "property": {
+                    "address": {
+                      "city": "Columbus",
+                      "state": "OH",
+                      "street": "412 Maple Ridge Dr",
+                      "zip_code": "43215"
+                    },
+                    "occupancy": "OWNER_OCCUPIED",
+                    "year_built": 2005,
+                    "square_feet": 2100,
+                    "roof_material": "asphalt shingle",
+                    "roof_age_years": 6,
+                    "construction_type": "frame"
+                  },
+                  "applicant": {
+                    "email": "jordan.rivera@example.com",
+                    "full_name": "Jordan Rivera",
+                    "date_of_birth": "1985-04-12"
+                  },
+                  "prior_insurance": {
+                    "carrier": "Northfield Mutual",
+                    "lapse_days": 0
+                  },
+                  "self_disclosed_claims": []
+                },
+                "application_id": "APP-CLEAN-APPROVE"
+              }
+     output:  {
+                "issues": [],
+                "application": {
+                  "coverage": {
+                    "deductible": 1000,
+                    "dwelling_limit": 380000,
+                    "wind_hail_deductible_pct": 1.0
+                  },
+                  "property": {
+                    "address": {
+                      "city": "Columbus",
+                      "state": "OH",
+                      "street": "412 Maple Ridge Dr",
+                      "zip_code": "43215"
+                    },
+                    "occupancy": "OWNER_OCCUPIED",
+                    "year_built": 2005,
+                    "square_feet": 2100,
+                    "roof_material": "Asphalt Shingle",
+                    "roof_age_years": 6,
+                    "construction_type": "Frame"
+                  },
+                  "applicant": {
+                    "email": "jordan.rivera@example.com",
+                    "full_name": "Jordan Rivera",
+                    "date_of_birth": "1985-04-12"
+                  },
+                  "application_id": "APP-CLEAN-APPROVE",
+                  "prior_insurance": {
+                    "carrier": "Northfield Mutual",
+                    "lapse_days": 0
+                  },
+                  "self_disclosed_claims": []
+                },
+                "completeness": 1.0
+              }
+
+2. enrichment_agent  [ok   ]  attempt 1  1114 ms  tokens 747 in / 19 out  model gpt-5.5  FALLBACK
+     started: 2026-12-04T01:51:21.832091+00:00
+     input:   {
+                "coverage": {
+                  "deductible": 1000,
+                  "dwelling_limit": 380000,
+                  "wind_hail_deductible_pct": 1.0
+                },
+                "property": {
+                  "address": {
+                    "city": "Columbus",
+                    "state": "OH",
+                    "street": "412 Maple Ridge Dr",
+                    "zip_code": "43215"
+                  },
+                  "occupancy": "OWNER_OCCUPIED",
+                  "year_built": 2005,
+                  "square_feet": 2100,
+                  "roof_material": "Asphalt Shingle",
+                  "roof_age_years": 6,
+                  "construction_type": "Frame"
+                },
+                "applicant": {
+                  "email": "jordan.rivera@example.com",
+                  "full_name": "Jordan Rivera",
+                  "date_of_birth": "1985-04-12"
+                },
+                "application_id": "APP-CLEAN-APPROVE",
+                "prior_insurance": {
+                  "carrier": "Northfield Mutual",
+                  "lapse_days": 0
+                },
+                "self_disclosed_claims": []
+              }
+     output:  {
+                "data_gaps": [],
+                "ppc_class": 3,
+                "flood_zone": "X",
+                "provenance": [
+                  {
+                    "source": "clue",
+                    "status": "OK",
+                    "latency_ms": 2.3790000122971833,
+                    "response_ref": "APP-CLEAN-APPROVE:clue"
+                  },
+                  {
+                    "source": "property",
+                    "status": "OK",
+                    "latency_ms": 0.612833013292402,
+                    "response_ref": "APP-CLEAN-APPROVE:property"
+                  },
+                  {
+                    "source": "flood",
+                    "status": "OK",
+                    "latency_ms": 0.43641700176522136,
+                    "response_ref": "APP-CLEAN-APPROVE:flood"
+                  },
+                  {
+                    "source": "wildfire",
+                    "status": "OK",
+                    "latency_ms": 0.38841701461933553,
+                    "response_ref": "APP-CLEAN-APPROVE:wildfire"
+                  },
+                  {
+                    "source": "ppc",
+                    "status": "OK",
+                    "latency_ms": 0.3679160145111382,
+                    "response_ref": "APP-CLEAN-APPROVE:ppc"
+                  },
+                  {
+                    "source": "wind_hail",
+                    "status": "OK",
+                    "latency_ms": 0.35520800156518817,
+                    "response_ref": "APP-CLEAN-APPROVE:wind_hail"
+                  },
+                  {
+                    "source": "insurance_score",
+                    "status": "OK",
+                    "latency_ms": 0.34283401328139007,
+                    "response_ref": "APP-CLEAN-APPROVE:insurance_score"
+                  }
+                ],
+                "discrepancies": [],
+                "vendor_claims": [],
+                "wildfire_score": 5,
+                "wind_hail_score": 20,
+                "replacement_cost": 395000,
+                "wind_hail_coastal": false,
+                "insurance_score_band": "EXCELLENT",
+                "vendor_roof_age_years": 6
+              }
+
+3. risk_scoring_agent  [ok   ]  attempt 1  6330 ms  tokens 637 in / 413 out  model gpt-5.5  FALLBACK
+     started: 2026-12-04T01:51:22.954439+00:00
+     input:   {
+                "enrichment": {
+                  "data_gaps": [],
+                  "ppc_class": 3,
+                  "flood_zone": "X",
+                  "provenance": [
+                    {
+                      "source": "clue",
+                      "status": "OK",
+                      "latency_ms": 2.3790000122971833,
+                      "response_ref": "APP-CLEAN-APPROVE:clue"
+                    },
+                    {
+                      "source": "property",
+                      "status": "OK",
+                      "latency_ms": 0.612833013292402,
+                      "response_ref": "APP-CLEAN-APPROVE:property"
+                    },
+                    {
+                      "source": "flood",
+                      "status": "OK",
+                      "latency_ms": 0.43641700176522136,
+                      "response_ref": "APP-CLEAN-APPROVE:flood"
+                    },
+                    {
+                      "source": "wildfire",
+                      "status": "OK",
+                      "latency_ms": 0.38841701461933553,
+                      "response_ref": "APP-CLEAN-APPROVE:wildfire"
+                    },
+                    {
+                      "source": "ppc",
+                      "status": "OK",
+                      "latency_ms": 0.3679160145111382,
+                      "response_ref": "APP-CLEAN-APPROVE:ppc"
+                    },
+                    {
+                      "source": "wind_hail",
+                      "status": "OK",
+                      "latency_ms": 0.35520800156518817,
+                      "response_ref": "APP-CLEAN-APPROVE:wind_hail"
+                    },
+                    {
+                      "source": "insurance_score",
+                      "status": "OK",
+                      "latency_ms": 0.34283401328139007,
+                      "response_ref": "APP-CLEAN-APPROVE:insurance_score"
+                    }
+                  ],
+                  "discrepancies": [],
+                  "vendor_claims": [],
+                  "wildfire_score": 5,
+                  "wind_hail_score": 20,
+                  "replacement_cost": 395000,
+                  "wind_hail_coastal": false,
+                  "insurance_score_band": "EXCELLENT",
+                  "vendor_roof_age_years": 6
+                },
+                "application": {
+                  "coverage": {
+                    "deductible": 1000,
+                    "dwelling_limit": 380000,
+                    "wind_hail_deductible_pct": 1.0
+                  },
+                  "property": {
+                    "address": {
+                      "city": "Columbus",
+                      "state": "OH",
+                      "street": "412 Maple Ridge Dr",
+                      "zip_code": "43215"
+                    },
+                    "occupancy": "OWNER_OCCUPIED",
+                    "year_built": 2005,
+                    "square_feet": 2100,
+                    "roof_material": "Asphalt Shingle",
+                    "roof_age_years": 6,
+                    "construction_type": "Frame"
+                  },
+                  "applicant": {
+                    "email": "jordan.rivera@example.com",
+                    "full_name": "Jordan Rivera",
+                    "date_of_birth": "1985-04-12"
+                  },
+                  "application_id": "APP-CLEAN-APPROVE",
+                  "prior_insurance": {
+                    "carrier": "Northfield Mutual",
+                    "lapse_days": 0
+                  },
+                  "self_disclosed_claims": []
+                }
+              }
+     output:  {
+                "tier": "LOW",
+                "score": 0,
+                "factors": [
+                  {
+                    "factor": "year_built",
+                    "points": 0,
+                    "explanation": "The home was built in 2005, which is relatively modern and does not add age-related construction or systems risk under the scorecard."
+                  },
+                  {
+                    "factor": "roof_age",
+                    "points": 0,
+                    "explanation": "The roof is 6 years old, indicating it is still relatively recent and not expected to create elevated roof-condition risk."
+                  },
+                  {
+                    "factor": "flood_zone",
+                    "points": 0,
+                    "explanation": "The property is in flood zone X, which generally indicates lower mapped flood exposure compared with higher-risk flood zones."
+                  },
+                  {
+                    "factor": "wildfire",
+                    "points": 0,
+                    "explanation": "The wildfire score is 5, indicating low wildfire exposure for this property under the scorecard."
+                  },
+                  {
+                    "factor": "ppc_class",
+                    "points": 0,
+                    "explanation": "The PPC class is 3, suggesting strong public fire protection access and response capability."
+                  },
+                  {
+                    "factor": "wind_hail",
+                    "points": 0,
+                    "explanation": "The wind/hail score is 20, indicating low wind and hail exposure under the scorecard."
+                  },
+                  {
+                    "factor": "insurance_score",
+                    "points": 0,
+                    "explanation": "The insurance score is EXCELLENT, which is associated with lower expected insurance risk."
+                  },
+                  {
+                    "factor": "prior_claims",
+                    "points": 0,
+                    "explanation": "There are 0 prior claims reported, so the application does not show loss history that would increase risk."
+                  },
+                  {
+                    "factor": "undisclosed_claims",
+                    "points": 0,
+                    "explanation": "Vendor data shows 0 claims not disclosed on the application, so there is no mismatch indicating hidden claims activity."
+                  },
+                  {
+                    "factor": "occupancy",
+                    "points": 0,
+                    "explanation": "The property is owner occupied, which is generally associated with better maintenance and lower occupancy-related risk than tenant or vacant occupancy."
+                  },
+                  {
+                    "factor": "data_gaps",
+                    "points": 0,
+                    "explanation": "There are 0 other vendor data gaps, meaning the available third-party information is complete for the scorecard’s checks."
+                  }
+                ],
+                "adjustment": null,
+                "explanation": "This case is driven by consistently favorable property, hazard, and applicant indicators. The home is modern with a relatively young roof, low catastrophe exposure, strong fire protection, no claims activity, and no vendor data concerns.",
+                "referral_triggers": [],
+                "scorecard_version": "1.1.0"
+              }
+
+4. recommendation_agent  [ok   ]  attempt 1  2672 ms  tokens 612 in / 147 out  model gpt-5.5  FALLBACK
+     started: 2026-12-04T01:51:29.296034+00:00
+     input:   {
+                "risk": {
+                  "tier": "LOW",
+                  "score": 0,
+                  "factors": [
+                    {
+                      "factor": "year_built",
+                      "points": 0,
+                      "explanation": "The home was built in 2005, which is relatively modern and does not add age-related construction or systems risk under the scorecard."
+                    },
+                    {
+                      "factor": "roof_age",
+                      "points": 0,
+                      "explanation": "The roof is 6 years old, indicating it is still relatively recent and not expected to create elevated roof-condition risk."
+                    },
+                    {
+                      "factor": "flood_zone",
+                      "points": 0,
+                      "explanation": "The property is in flood zone X, which generally indicates lower mapped flood exposure compared with higher-risk flood zones."
+                    },
+                    {
+                      "factor": "wildfire",
+                      "points": 0,
+                      "explanation": "The wildfire score is 5, indicating low wildfire exposure for this property under the scorecard."
+                    },
+                    {
+                      "factor": "ppc_class",
+                      "points": 0,
+                      "explanation": "The PPC class is 3, suggesting strong public fire protection access and response capability."
+                    },
+                    {
+                      "factor": "wind_hail",
+                      "points": 0,
+                      "explanation": "The wind/hail score is 20, indicating low wind and hail exposure under the scorecard."
+                    },
+                    {
+                      "factor": "insurance_score",
+                      "points": 0,
+                      "explanation": "The insurance score is EXCELLENT, which is associated with lower expected insurance risk."
+                    },
+                    {
+                      "factor": "prior_claims",
+                      "points": 0,
+                      "explanation": "There are 0 prior claims reported, so the application does not show loss history that would increase risk."
+                    },
+                    {
+                      "factor": "undisclosed_claims",
+                      "points": 0,
+                      "explanation": "Vendor data shows 0 claims not disclosed on the application, so there is no mismatch indicating hidden claims activity."
+                    },
+                    {
+                      "factor": "occupancy",
+                      "points": 0,
+                      "explanation": "The property is owner occupied, which is generally associated with better maintenance and lower occupancy-related risk than tenant or vacant occupancy."
+                    },
+                    {
+                      "factor": "data_gaps",
+                      "points": 0,
+                      "explanation": "There are 0 other vendor data gaps, meaning the available third-party information is complete for the scorecard’s checks."
+                    }
+                  ],
+                  "adjustment": null,
+                  "explanation": "This case is driven by consistently favorable property, hazard, and applicant indicators. The home is modern with a relatively young roof, low catastrophe exposure, strong fire protection, no claims activity, and no vendor data concerns.",
+                  "referral_triggers": [],
+                  "scorecard_version": "1.1.0"
+                },
+                "intake": {
+                  "issues": [],
+                  "application": {
+                    "coverage": {
+                      "deductible": 1000,
+                      "dwelling_limit": 380000,
+                      "wind_hail_deductible_pct": 1.0
+                    },
+                    "property": {
+                      "address": {
+                        "city": "Columbus",
+                        "state": "OH",
+                        "street": "412 Maple Ridge Dr",
+                        "zip_code": "43215"
+                      },
+                      "occupancy": "OWNER_OCCUPIED",
+                      "year_built": 2005,
+                      "square_feet": 2100,
+                      "roof_material": "Asphalt Shingle",
+                      "roof_age_years": 6,
+                      "construction_type": "Frame"
+                    },
+                    "applicant": {
+                      "email": "jordan.rivera@example.com",
+                      "full_name": "Jordan Rivera",
+                      "date_of_birth": "1985-04-12"
+                    },
+                    "application_id": "APP-CLEAN-APPROVE",
+                    "prior_insurance": {
+                      "carrier": "Northfield Mutual",
+                      "lapse_days": 0
+                    },
+                    "self_disclosed_claims": []
+                  },
+                  "completeness": 1.0
+                },
+                "enrichment": {
+                  "data_gaps": [],
+                  "ppc_class": 3,
+                  "flood_zone": "X",
+                  "provenance": [
+                    {
+                      "source": "clue",
+                      "status": "OK",
+                      "latency_ms": 2.3790000122971833,
+                      "response_ref": "APP-CLEAN-APPROVE:clue"
+                    },
+                    {
+                      "source": "property",
+                      "status": "OK",
+                      "latency_ms": 0.612833013292402,
+                      "response_ref": "APP-CLEAN-APPROVE:property"
+                    },
+                    {
+                      "source": "flood",
+                      "status": "OK",
+                      "latency_ms": 0.43641700176522136,
+                      "response_ref": "APP-CLEAN-APPROVE:flood"
+                    },
+                    {
+                      "source": "wildfire",
+                      "status": "OK",
+                      "latency_ms": 0.38841701461933553,
+                      "response_ref": "APP-CLEAN-APPROVE:wildfire"
+                    },
+                    {
+                      "source": "ppc",
+                      "status": "OK",
+                      "latency_ms": 0.3679160145111382,
+                      "response_ref": "APP-CLEAN-APPROVE:ppc"
+                    },
+                    {
+                      "source": "wind_hail",
+                      "status": "OK",
+                      "latency_ms": 0.35520800156518817,
+                      "response_ref": "APP-CLEAN-APPROVE:wind_hail"
+                    },
+                    {
+                      "source": "insurance_score",
+                      "status": "OK",
+                      "latency_ms": 0.34283401328139007,
+                      "response_ref": "APP-CLEAN-APPROVE:insurance_score"
+                    }
+                  ],
+                  "discrepancies": [],
+                  "vendor_claims": [],
+                  "wildfire_score": 5,
+                  "wind_hail_score": 20,
+                  "replacement_cost": 395000,
+                  "wind_hail_coastal": false,
+                  "insurance_score_band": "EXCELLENT",
+                  "vendor_roof_age_years": 6
+                }
+              }
+     output:  {
+                "outcome": "APPROVE",
+                "reasons": [
+                  "Risk score is 0 (LOW) under scorecard v1.1.0.",
+                  "All listed risk factors are 0 points, including roof age, flood, wildfire, wind/hail, PPC class, insurance score, and prior claims.",
+                  "Referral triggers are listed as none, and intake completeness is 1.00 with no data gaps."
+                ],
+                "rationale": "The application presents low underwriting risk based on a risk score of 0 and no referral triggers. The file is complete, with no intake issues, enrichment gaps, claims concerns, or elevated property/hazard indicators.",
+                "conditions": [],
+                "guardrail_override": false,
+                "adverse_action_codes": []
+              }

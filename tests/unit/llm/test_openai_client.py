@@ -155,23 +155,3 @@ async def test_status_errors_are_classified(status: int, retryable: bool) -> Non
     with pytest.raises(LLMError) as info:
         await client.complete(system="", prompt="")
     assert info.value.retryable is retryable
-
-
-async def test_reasoning_effort_is_sent_when_configured() -> None:
-    """gpt-6.2-sol rejects function tools on chat completions unless reasoning_effort is 'none'."""
-    completions = StubCompletions(_response(content="hi"))
-    stub = SimpleNamespace(chat=SimpleNamespace(completions=completions))
-    client = OpenAILLMClient(client=stub, model="fb-model", reasoning_effort="none")
-
-    await client.complete(system="", prompt="")
-    assert completions.kwargs["reasoning_effort"] == "none"
-
-    completions.result = _response(tool_args=json.dumps({"n": 1}))
-    await client.structured(system="", prompt="", output_model=Out)
-    assert completions.kwargs["reasoning_effort"] == "none"
-
-
-async def test_reasoning_effort_is_not_sent_by_default() -> None:
-    client, completions = _client(_response(content="hi"))
-    await client.complete(system="", prompt="")
-    assert "reasoning_effort" not in completions.kwargs  # other models may reject the parameter

@@ -1,15 +1,14 @@
 Application: APP-SEVERE-MULTI-HAZARD  (severe_multi_hazard)
 Scenario:    Old home, 24-year-old wood shake roof, very high wildfire score, weak fire protection, poor insurance score and three losses, all disclosed: stacked risk, deny.
-case_id:  a2fc9c46-ef1e-4b2d-9b75-9f0605b27701
+case_id:  0b8b97f4-4194-47b9-8690-888a863a884c
 expected: DENY
-actual:   ESCALATED
-result:   MISMATCH
-fault:    primary LLM down (simulated outage); the fallback model answers
-Trace for case a2fc9c46-ef1e-4b2d-9b75-9f0605b27701
-2 spans, 408 ms, 0 tokens in / 0 out
+actual:   DENY
+result:   MATCH
+Trace for case 0b8b97f4-4194-47b9-8690-888a863a884c
+4 spans, 9645 ms, 7870 tokens in / 2786 out
 
-1. intake_agent  [ERROR]  attempt 1  408 ms  tokens 0 in / 0 out
-     started: 2026-12-04T01:39:18.619209+00:00
+1. intake_agent  [ok   ]  attempt 1  2992 ms  tokens 3195 in / 976 out
+     started: 2026-12-03T21:10:58.146250+00:00
      input:   {
                 "notes": "Heavily wooded lot, original wood shake roof, nearest hydrant 2 miles. Three losses in four years, including a 2024 fire.",
                 "structured": {
@@ -61,16 +60,630 @@ Trace for case a2fc9c46-ef1e-4b2d-9b75-9f0605b27701
                 },
                 "application_id": "APP-SEVERE-MULTI-HAZARD"
               }
-     output:  -
-     error:   LLMError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.
+     output:  {
+                "issues": [
+                  {
+                    "field": "property.roof_age_years",
+                    "message": "Notes describe the roof as the 'original wood shake roof', but the home was built in 1955 (about 70 years ago) and the stated roof age is 24 years. Roof age is uncertain and needs to be checked (for example, with an inspection or replacement records). The structured value was kept.",
+                    "severity": "WARNING"
+                  },
+                  {
+                    "field": "property.roof_material",
+                    "message": "Notes confirm a wood shake roof, which matches the structured value.",
+                    "severity": "INFO"
+                  },
+                  {
+                    "field": "property",
+                    "message": "Notes give risk details that have no structured field: heavily wooded lot, nearest hydrant about 2 miles away. These were not added to structured data.",
+                    "severity": "INFO"
+                  },
+                  {
+                    "field": "self_disclosed_claims",
+                    "message": "Notes confirm three losses in four years, including a 2024 fire. This matches the three self-disclosed claims.",
+                    "severity": "INFO"
+                  }
+                ],
+                "application": {
+                  "coverage": {
+                    "deductible": 1000,
+                    "dwelling_limit": 310000,
+                    "wind_hail_deductible_pct": 1.0
+                  },
+                  "property": {
+                    "address": {
+                      "city": "Paradise",
+                      "state": "CA",
+                      "street": "88 Timber Hollow Rd",
+                      "zip_code": "95969"
+                    },
+                    "occupancy": "OWNER_OCCUPIED",
+                    "year_built": 1955,
+                    "square_feet": 1850,
+                    "roof_material": "wood shake",
+                    "roof_age_years": 24,
+                    "construction_type": "frame"
+                  },
+                  "applicant": {
+                    "email": "casey.morgan@example.com",
+                    "full_name": "Casey Morgan",
+                    "date_of_birth": "1968-09-03"
+                  },
+                  "application_id": "APP-SEVERE-MULTI-HAZARD",
+                  "prior_insurance": {
+                    "carrier": "Northfield Mutual",
+                    "lapse_days": 0
+                  },
+                  "self_disclosed_claims": [
+                    {
+                      "year": 2021,
+                      "peril": "WATER",
+                      "amount": 18500
+                    },
+                    {
+                      "year": 2023,
+                      "peril": "WIND",
+                      "amount": 22000
+                    },
+                    {
+                      "year": 2024,
+                      "peril": "FIRE",
+                      "amount": 41000
+                    }
+                  ]
+                },
+                "completeness": 0.95
+              }
 
-2. escalate_to_human  [ok   ]  attempt 1  0 ms  tokens 0 in / 0 out
-     started: 2026-12-04T01:39:19.039946+00:00
+2. enrichment_agent  [ok   ]  attempt 1  840 ms  tokens 1690 in / 191 out
+     started: 2026-12-03T21:11:01.145125+00:00
      input:   {
-                "status": "ESCALATED",
-                "escalation_reason": "intake_agent failed after 1 attempt: LLMError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+                "coverage": {
+                  "deductible": 1000,
+                  "dwelling_limit": 310000,
+                  "wind_hail_deductible_pct": 1.0
+                },
+                "property": {
+                  "address": {
+                    "city": "Paradise",
+                    "state": "CA",
+                    "street": "88 Timber Hollow Rd",
+                    "zip_code": "95969"
+                  },
+                  "occupancy": "OWNER_OCCUPIED",
+                  "year_built": 1955,
+                  "square_feet": 1850,
+                  "roof_material": "wood shake",
+                  "roof_age_years": 24,
+                  "construction_type": "frame"
+                },
+                "applicant": {
+                  "email": "casey.morgan@example.com",
+                  "full_name": "Casey Morgan",
+                  "date_of_birth": "1968-09-03"
+                },
+                "application_id": "APP-SEVERE-MULTI-HAZARD",
+                "prior_insurance": {
+                  "carrier": "Northfield Mutual",
+                  "lapse_days": 0
+                },
+                "self_disclosed_claims": [
+                  {
+                    "year": 2021,
+                    "peril": "WATER",
+                    "amount": 18500
+                  },
+                  {
+                    "year": 2023,
+                    "peril": "WIND",
+                    "amount": 22000
+                  },
+                  {
+                    "year": 2024,
+                    "peril": "FIRE",
+                    "amount": 41000
+                  }
+                ]
               }
      output:  {
-                "queue": "human_review",
-                "reason": "intake_agent failed after 1 attempt: LLMError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+                "data_gaps": [],
+                "ppc_class": 9,
+                "flood_zone": "X",
+                "provenance": [
+                  {
+                    "source": "clue",
+                    "status": "OK",
+                    "latency_ms": 0.8906669972930104,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
+                  },
+                  {
+                    "source": "property",
+                    "status": "OK",
+                    "latency_ms": 0.3734579950105399,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
+                  },
+                  {
+                    "source": "flood",
+                    "status": "OK",
+                    "latency_ms": 0.2835830091498792,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
+                  },
+                  {
+                    "source": "wildfire",
+                    "status": "OK",
+                    "latency_ms": 0.2600410080049187,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
+                  },
+                  {
+                    "source": "ppc",
+                    "status": "OK",
+                    "latency_ms": 0.25891701807267964,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
+                  },
+                  {
+                    "source": "wind_hail",
+                    "status": "OK",
+                    "latency_ms": 0.2512909995857626,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
+                  },
+                  {
+                    "source": "insurance_score",
+                    "status": "OK",
+                    "latency_ms": 0.2586249902378768,
+                    "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
+                  }
+                ],
+                "discrepancies": [],
+                "vendor_claims": [
+                  {
+                    "year": 2021,
+                    "peril": "WATER",
+                    "amount": 18500
+                  },
+                  {
+                    "year": 2023,
+                    "peril": "WIND",
+                    "amount": 22000
+                  },
+                  {
+                    "year": 2024,
+                    "peril": "FIRE",
+                    "amount": 41000
+                  }
+                ],
+                "wildfire_score": 91,
+                "wind_hail_score": 20,
+                "replacement_cost": 330000,
+                "wind_hail_coastal": false,
+                "insurance_score_band": "POOR",
+                "vendor_roof_age_years": 24
+              }
+
+3. risk_scoring_agent  [ok   ]  attempt 1  3031 ms  tokens 1388 in / 835 out
+     started: 2026-12-03T21:11:01.994442+00:00
+     input:   {
+                "enrichment": {
+                  "data_gaps": [],
+                  "ppc_class": 9,
+                  "flood_zone": "X",
+                  "provenance": [
+                    {
+                      "source": "clue",
+                      "status": "OK",
+                      "latency_ms": 0.8906669972930104,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
+                    },
+                    {
+                      "source": "property",
+                      "status": "OK",
+                      "latency_ms": 0.3734579950105399,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
+                    },
+                    {
+                      "source": "flood",
+                      "status": "OK",
+                      "latency_ms": 0.2835830091498792,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
+                    },
+                    {
+                      "source": "wildfire",
+                      "status": "OK",
+                      "latency_ms": 0.2600410080049187,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
+                    },
+                    {
+                      "source": "ppc",
+                      "status": "OK",
+                      "latency_ms": 0.25891701807267964,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
+                    },
+                    {
+                      "source": "wind_hail",
+                      "status": "OK",
+                      "latency_ms": 0.2512909995857626,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
+                    },
+                    {
+                      "source": "insurance_score",
+                      "status": "OK",
+                      "latency_ms": 0.2586249902378768,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
+                    }
+                  ],
+                  "discrepancies": [],
+                  "vendor_claims": [
+                    {
+                      "year": 2021,
+                      "peril": "WATER",
+                      "amount": 18500
+                    },
+                    {
+                      "year": 2023,
+                      "peril": "WIND",
+                      "amount": 22000
+                    },
+                    {
+                      "year": 2024,
+                      "peril": "FIRE",
+                      "amount": 41000
+                    }
+                  ],
+                  "wildfire_score": 91,
+                  "wind_hail_score": 20,
+                  "replacement_cost": 330000,
+                  "wind_hail_coastal": false,
+                  "insurance_score_band": "POOR",
+                  "vendor_roof_age_years": 24
+                },
+                "application": {
+                  "coverage": {
+                    "deductible": 1000,
+                    "dwelling_limit": 310000,
+                    "wind_hail_deductible_pct": 1.0
+                  },
+                  "property": {
+                    "address": {
+                      "city": "Paradise",
+                      "state": "CA",
+                      "street": "88 Timber Hollow Rd",
+                      "zip_code": "95969"
+                    },
+                    "occupancy": "OWNER_OCCUPIED",
+                    "year_built": 1955,
+                    "square_feet": 1850,
+                    "roof_material": "wood shake",
+                    "roof_age_years": 24,
+                    "construction_type": "frame"
+                  },
+                  "applicant": {
+                    "email": "casey.morgan@example.com",
+                    "full_name": "Casey Morgan",
+                    "date_of_birth": "1968-09-03"
+                  },
+                  "application_id": "APP-SEVERE-MULTI-HAZARD",
+                  "prior_insurance": {
+                    "carrier": "Northfield Mutual",
+                    "lapse_days": 0
+                  },
+                  "self_disclosed_claims": [
+                    {
+                      "year": 2021,
+                      "peril": "WATER",
+                      "amount": 18500
+                    },
+                    {
+                      "year": 2023,
+                      "peril": "WIND",
+                      "amount": 22000
+                    },
+                    {
+                      "year": 2024,
+                      "peril": "FIRE",
+                      "amount": 41000
+                    }
+                  ]
+                }
+              }
+     output:  {
+                "tier": "SEVERE",
+                "score": 920,
+                "factors": [
+                  {
+                    "factor": "year_built",
+                    "points": 110,
+                    "explanation": "The home was built in 1955. Older homes are more likely to have outdated electrical, plumbing and heating systems and building standards that are weaker than current codes, which raises the chance of losses."
+                  },
+                  {
+                    "factor": "roof_age",
+                    "points": 160,
+                    "explanation": "The roof is 24 years old, which is at or past the typical service life of most roofing materials. An aging roof is more likely to leak and to be damaged by weather."
+                  },
+                  {
+                    "factor": "flood_zone",
+                    "points": 0,
+                    "explanation": "The property is in flood zone X, an area of minimal flood hazard, so flood exposure adds no risk here."
+                  },
+                  {
+                    "factor": "wildfire",
+                    "points": 180,
+                    "explanation": "The wildfire score of 91 shows very high wildfire exposure. This is one of the main hazard drivers for the property."
+                  },
+                  {
+                    "factor": "ppc_class",
+                    "points": 110,
+                    "explanation": "PPC class 9 means fire protection is very limited, likely because the property is far from a responding fire station or hydrants. A fire is therefore more likely to become a severe or total loss."
+                  },
+                  {
+                    "factor": "wind_hail",
+                    "points": 0,
+                    "explanation": "The wind/hail score of 20 shows low exposure to wind and hail, so this factor adds no risk."
+                  },
+                  {
+                    "factor": "insurance_score",
+                    "points": 140,
+                    "explanation": "A POOR insurance score is statistically linked to more frequent and more costly claims."
+                  },
+                  {
+                    "factor": "prior_claims",
+                    "points": 220,
+                    "explanation": "Three prior claims show a high loss frequency at this risk. This is the largest single contributor to the score."
+                  },
+                  {
+                    "factor": "undisclosed_claims",
+                    "points": 0,
+                    "explanation": "Vendor data matched the claims reported on the application, so there are no undisclosed losses."
+                  },
+                  {
+                    "factor": "occupancy",
+                    "points": 0,
+                    "explanation": "The home is owner-occupied, the most favorable occupancy type, so this factor adds no risk."
+                  },
+                  {
+                    "factor": "data_gaps",
+                    "points": 0,
+                    "explanation": "No other vendor data gaps were found, so the score rests on complete information."
+                  }
+                ],
+                "adjustment": null,
+                "explanation": "Several serious risks stack up in this case: three prior claims, very high wildfire exposure (score 91) and limited fire protection (PPC 9). Together these make both fire and total-loss severity a concern. An aging 24-year-old roof, a 1955 home and a poor insurance score push the risk further toward SEVERE. Low flood and wind/hail exposure and owner occupancy do not offset these factors.",
+                "referral_triggers": [],
+                "scorecard_version": "1.1.0"
+              }
+
+4. recommendation_agent  [ok   ]  attempt 1  2782 ms  tokens 1597 in / 784 out
+     started: 2026-12-03T21:11:05.035832+00:00
+     input:   {
+                "risk": {
+                  "tier": "SEVERE",
+                  "score": 920,
+                  "factors": [
+                    {
+                      "factor": "year_built",
+                      "points": 110,
+                      "explanation": "The home was built in 1955. Older homes are more likely to have outdated electrical, plumbing and heating systems and building standards that are weaker than current codes, which raises the chance of losses."
+                    },
+                    {
+                      "factor": "roof_age",
+                      "points": 160,
+                      "explanation": "The roof is 24 years old, which is at or past the typical service life of most roofing materials. An aging roof is more likely to leak and to be damaged by weather."
+                    },
+                    {
+                      "factor": "flood_zone",
+                      "points": 0,
+                      "explanation": "The property is in flood zone X, an area of minimal flood hazard, so flood exposure adds no risk here."
+                    },
+                    {
+                      "factor": "wildfire",
+                      "points": 180,
+                      "explanation": "The wildfire score of 91 shows very high wildfire exposure. This is one of the main hazard drivers for the property."
+                    },
+                    {
+                      "factor": "ppc_class",
+                      "points": 110,
+                      "explanation": "PPC class 9 means fire protection is very limited, likely because the property is far from a responding fire station or hydrants. A fire is therefore more likely to become a severe or total loss."
+                    },
+                    {
+                      "factor": "wind_hail",
+                      "points": 0,
+                      "explanation": "The wind/hail score of 20 shows low exposure to wind and hail, so this factor adds no risk."
+                    },
+                    {
+                      "factor": "insurance_score",
+                      "points": 140,
+                      "explanation": "A POOR insurance score is statistically linked to more frequent and more costly claims."
+                    },
+                    {
+                      "factor": "prior_claims",
+                      "points": 220,
+                      "explanation": "Three prior claims show a high loss frequency at this risk. This is the largest single contributor to the score."
+                    },
+                    {
+                      "factor": "undisclosed_claims",
+                      "points": 0,
+                      "explanation": "Vendor data matched the claims reported on the application, so there are no undisclosed losses."
+                    },
+                    {
+                      "factor": "occupancy",
+                      "points": 0,
+                      "explanation": "The home is owner-occupied, the most favorable occupancy type, so this factor adds no risk."
+                    },
+                    {
+                      "factor": "data_gaps",
+                      "points": 0,
+                      "explanation": "No other vendor data gaps were found, so the score rests on complete information."
+                    }
+                  ],
+                  "adjustment": null,
+                  "explanation": "Several serious risks stack up in this case: three prior claims, very high wildfire exposure (score 91) and limited fire protection (PPC 9). Together these make both fire and total-loss severity a concern. An aging 24-year-old roof, a 1955 home and a poor insurance score push the risk further toward SEVERE. Low flood and wind/hail exposure and owner occupancy do not offset these factors.",
+                  "referral_triggers": [],
+                  "scorecard_version": "1.1.0"
+                },
+                "intake": {
+                  "issues": [
+                    {
+                      "field": "property.roof_age_years",
+                      "message": "Notes describe the roof as the 'original wood shake roof', but the home was built in 1955 (about 70 years ago) and the stated roof age is 24 years. Roof age is uncertain and needs to be checked (for example, with an inspection or replacement records). The structured value was kept.",
+                      "severity": "WARNING"
+                    },
+                    {
+                      "field": "property.roof_material",
+                      "message": "Notes confirm a wood shake roof, which matches the structured value.",
+                      "severity": "INFO"
+                    },
+                    {
+                      "field": "property",
+                      "message": "Notes give risk details that have no structured field: heavily wooded lot, nearest hydrant about 2 miles away. These were not added to structured data.",
+                      "severity": "INFO"
+                    },
+                    {
+                      "field": "self_disclosed_claims",
+                      "message": "Notes confirm three losses in four years, including a 2024 fire. This matches the three self-disclosed claims.",
+                      "severity": "INFO"
+                    }
+                  ],
+                  "application": {
+                    "coverage": {
+                      "deductible": 1000,
+                      "dwelling_limit": 310000,
+                      "wind_hail_deductible_pct": 1.0
+                    },
+                    "property": {
+                      "address": {
+                        "city": "Paradise",
+                        "state": "CA",
+                        "street": "88 Timber Hollow Rd",
+                        "zip_code": "95969"
+                      },
+                      "occupancy": "OWNER_OCCUPIED",
+                      "year_built": 1955,
+                      "square_feet": 1850,
+                      "roof_material": "wood shake",
+                      "roof_age_years": 24,
+                      "construction_type": "frame"
+                    },
+                    "applicant": {
+                      "email": "casey.morgan@example.com",
+                      "full_name": "Casey Morgan",
+                      "date_of_birth": "1968-09-03"
+                    },
+                    "application_id": "APP-SEVERE-MULTI-HAZARD",
+                    "prior_insurance": {
+                      "carrier": "Northfield Mutual",
+                      "lapse_days": 0
+                    },
+                    "self_disclosed_claims": [
+                      {
+                        "year": 2021,
+                        "peril": "WATER",
+                        "amount": 18500
+                      },
+                      {
+                        "year": 2023,
+                        "peril": "WIND",
+                        "amount": 22000
+                      },
+                      {
+                        "year": 2024,
+                        "peril": "FIRE",
+                        "amount": 41000
+                      }
+                    ]
+                  },
+                  "completeness": 0.95
+                },
+                "enrichment": {
+                  "data_gaps": [],
+                  "ppc_class": 9,
+                  "flood_zone": "X",
+                  "provenance": [
+                    {
+                      "source": "clue",
+                      "status": "OK",
+                      "latency_ms": 0.8906669972930104,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
+                    },
+                    {
+                      "source": "property",
+                      "status": "OK",
+                      "latency_ms": 0.3734579950105399,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
+                    },
+                    {
+                      "source": "flood",
+                      "status": "OK",
+                      "latency_ms": 0.2835830091498792,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
+                    },
+                    {
+                      "source": "wildfire",
+                      "status": "OK",
+                      "latency_ms": 0.2600410080049187,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
+                    },
+                    {
+                      "source": "ppc",
+                      "status": "OK",
+                      "latency_ms": 0.25891701807267964,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
+                    },
+                    {
+                      "source": "wind_hail",
+                      "status": "OK",
+                      "latency_ms": 0.2512909995857626,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
+                    },
+                    {
+                      "source": "insurance_score",
+                      "status": "OK",
+                      "latency_ms": 0.2586249902378768,
+                      "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
+                    }
+                  ],
+                  "discrepancies": [],
+                  "vendor_claims": [
+                    {
+                      "year": 2021,
+                      "peril": "WATER",
+                      "amount": 18500
+                    },
+                    {
+                      "year": 2023,
+                      "peril": "WIND",
+                      "amount": 22000
+                    },
+                    {
+                      "year": 2024,
+                      "peril": "FIRE",
+                      "amount": 41000
+                    }
+                  ],
+                  "wildfire_score": 91,
+                  "wind_hail_score": 20,
+                  "replacement_cost": 330000,
+                  "wind_hail_coastal": false,
+                  "insurance_score_band": "POOR",
+                  "vendor_roof_age_years": 24
+                }
+              }
+     output:  {
+                "outcome": "DENY",
+                "reasons": [
+                  "Risk score 920, rated SEVERE (scorecard v1.1.0)",
+                  "Three prior claims in four years, including a 2024 fire (220 points)",
+                  "Very high wildfire exposure, score 91 (180 points), with a heavily wooded lot noted",
+                  "Limited fire protection: PPC 9 (110 points), nearest hydrant about 2 miles away",
+                  "Wood shake roof, stated as 24 years old (160 points); notes say it is the original roof from 1955",
+                  "Poor insurance score (140 points)",
+                  "Older home built in 1955 (110 points)"
+                ],
+                "rationale": "The risk score is 920 (SEVERE) because several serious hazards stack up. These include three prior claims (one a 2024 fire), very high wildfire exposure (score 91) on a heavily wooded lot, and limited fire protection (PPC 9, nearest hydrant about 2 miles away). The wood shake roof is either 24 years old or, as the notes suggest, the original roof from 1955, so checking its age could only raise the risk. Low flood and wind/hail exposure and owner occupancy don't offset these factors, so the case is clear enough to deny rather than refer.",
+                "conditions": [],
+                "guardrail_override": false,
+                "adverse_action_codes": [
+                  "PRIOR_CLAIMS_FREQUENCY",
+                  "WILDFIRE_EXPOSURE",
+                  "INADEQUATE_FIRE_PROTECTION",
+                  "ROOF_AGE_CONDITION_MATERIAL",
+                  "INSURANCE_SCORE",
+                  "DWELLING_AGE"
+                ]
               }

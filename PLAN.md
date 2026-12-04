@@ -126,6 +126,7 @@ Blocking relations enforce the staged order: 12 blocked by 03, 06, 07, 08; 13 by
 ## Open items
 - Foundry endpoint, API key, deployment name for `claude-opus-5-5-fast`.
 - LangSmith API key/project name (stored in `.env` and GitHub secrets; never committed).
+- Fallback (extra ticket [20]): `UW_OPENAI_API_KEY`, `UW_FALLBACK_MODEL` (`gpt-5.5` is the one tested) and its prices in `config/pricing.yaml`.
 - Per-token pricing for the deployment (needed for Part 4; goes in `config/pricing.yaml`, not guessed). LangSmith cost display needs the same pricing configured.
 
 ## Verification

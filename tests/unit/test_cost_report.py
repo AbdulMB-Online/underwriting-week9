@@ -16,15 +16,23 @@ from underwriting.cost_report import (
     main,
     render_cost_table,
 )
-from underwriting.llm.pricing import Pricing, PricingNotConfiguredError
+from underwriting.llm.pricing import ModelPrice, PricingNotConfiguredError, PricingTable
 from underwriting.models import CaseState, RawApplication
 from underwriting.run_cases import write_trace_file
 from underwriting.tracing import SpanRecord
 
-PRICING = Pricing(model="m", input_per_million_tokens=10.0, output_per_million_tokens=50.0)
+PRICING = PricingTable(
+    default_model="m",
+    models={
+        "m": ModelPrice(input_per_million_tokens=10.0, output_per_million_tokens=50.0),
+        "fb": ModelPrice(input_per_million_tokens=2.0, output_per_million_tokens=6.0),
+    },
+)
 
 
-def _span(case_id, agent: str, ms: int, tokens_in: int, tokens_out: int, *, attempt: int = 1):  # type: ignore[no-untyped-def]
+def _span(  # type: ignore[no-untyped-def]
+    case_id, agent: str, ms: int, tokens_in: int, tokens_out: int, *, attempt: int = 1, **kw
+):
     return SpanRecord(
         case_id=case_id,
         agent_name=agent,
@@ -33,6 +41,7 @@ def _span(case_id, agent: str, ms: int, tokens_in: int, tokens_out: int, *, atte
         input_tokens=tokens_in,
         output_tokens=tokens_out,
         attempt=attempt,
+        **kw,
     )
 
 
@@ -93,7 +102,7 @@ def test_unconfigured_pricing_refuses_to_report_cost(tmp_path: Path) -> None:
     path = _write_known_trace(tmp_path)
 
     with pytest.raises(PricingNotConfiguredError):
-        cost_of_trace_file(path, Pricing(model="m"))
+        cost_of_trace_file(path, PricingTable(default_model="m", models={"m": ModelPrice()}))
 
 
 def test_trace_with_no_spans_is_flagged_and_does_not_abort_the_report(tmp_path: Path) -> None:
@@ -210,3 +219,71 @@ def test_cli_exits_1_when_pricing_is_unconfigured(
 
     assert exc.value.code == 1
     assert capsys.readouterr().err.startswith("error:")
+
+
+def _write_mixed_model_trace(out_dir: Path) -> Path:
+    scenario = load_scenarios()["clean_approve"]
+    case = CaseState(
+        case_id=uuid4(),
+        application_id=scenario.application_id,
+        raw_application=RawApplication.model_validate(scenario.application),
+    )
+    spans = [
+        _span(case.case_id, "intake_agent", 1000, 3000, 400, model="m"),
+        _span(case.case_id, "enrichment_agent", 500, 1000, 100, model="fb", fallback=True),
+    ]
+    return write_trace_file(out_dir, scenario, case, spans, outcome="APPROVE")
+
+
+def test_each_span_is_priced_by_the_model_that_answered(tmp_path: Path) -> None:
+    row = cost_of_trace_file(_write_mixed_model_trace(tmp_path), PRICING)
+
+    assert (row.input_tokens, row.output_tokens) == (4000, 500)
+    # (3000*10 + 400*50)/1e6 at "m"  +  (1000*2 + 100*6)/1e6 at "fb"
+    assert row.cost == pytest.approx(0.05 + 0.0026)
+    assert row.fallback_models == ("fb",)
+
+
+def test_a_fallback_model_without_a_price_raises_instead_of_guessing(tmp_path: Path) -> None:
+    path = _write_mixed_model_trace(tmp_path)
+    only_primary = PricingTable(default_model="m", models={"m": PRICING.models["m"]})
+
+    with pytest.raises(PricingNotConfiguredError, match="fb"):
+        cost_of_trace_file(path, only_primary)
+
+
+def test_spans_without_a_model_are_priced_at_the_default_model(tmp_path: Path) -> None:
+    row = cost_of_trace_file(_write_known_trace(tmp_path), PRICING)  # no model on its spans
+
+    assert row.cost == pytest.approx(0.065)
+    assert row.fallback_models == ()
+
+
+def test_table_marks_a_case_that_used_the_fallback() -> None:
+    rows = [
+        CaseCost("APP-A", 4000, 500, 1500, 0.05, fallback_models=("fb",)),
+        CaseCost("APP-B", 2000, 300, 2500, 0.03),
+    ]
+
+    lines = render_cost_table(rows, "USD").splitlines()
+
+    assert "fallback: fb" in next(ln for ln in lines if "APP-A" in ln)
+    assert "fallback" not in next(ln for ln in lines if "APP-B" in ln)
+
+
+def test_cli_header_lists_the_price_of_every_model_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_mixed_model_trace(tmp_path)
+    prices = tmp_path / "prices.yaml"
+    prices.write_text(
+        "default_model: m\nmodels:\n"
+        "  m: {input_per_million_tokens: 10, output_per_million_tokens: 50}\n"
+        "  fb: {input_per_million_tokens: 2, output_per_million_tokens: 6}\n"
+    )
+    monkeypatch.setenv("UW_PRICING_PATH", str(prices))
+
+    main([str(tmp_path)])
+
+    out = capsys.readouterr().out
+    assert "m: 10" in out and "fb: 2" in out

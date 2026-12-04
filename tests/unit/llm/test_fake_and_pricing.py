@@ -8,6 +8,7 @@ from underwriting.llm import (
     LLMClient,
     LLMSchemaError,
     LLMTimeoutError,
+    OutageLLM,
     Pricing,
     PricingNotConfiguredError,
     TokenUsage,
@@ -147,3 +148,13 @@ async def test_fake_rejects_a_script_entry_of_the_wrong_model_type() -> None:
     llm = FakeLLM([Other(n=1)])
     with pytest.raises(AssertionError, match="Other"):
         await llm.structured(system="", prompt="", output_model=Out)
+
+
+async def test_outage_llm_times_out_on_every_call_like_a_provider_outage() -> None:
+    down = OutageLLM()
+    assert isinstance(down, LLMClient)
+    with pytest.raises(LLMTimeoutError) as info:
+        await down.complete(system="", prompt="")
+    assert info.value.retryable is True
+    with pytest.raises(LLMTimeoutError, match="simulated"):
+        await down.structured(system="", prompt="", output_model=Out)

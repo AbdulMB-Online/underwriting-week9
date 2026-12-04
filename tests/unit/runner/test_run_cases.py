@@ -8,6 +8,8 @@ import pytest
 
 from mock_vendors.scenarios import load_scenarios
 from underwriting import run_cases
+from underwriting.config import Settings
+from underwriting.llm import LLMError
 from underwriting.models import CaseState, CaseStatus, RawApplication
 from underwriting.run_cases import (
     SCENARIO_ALIASES,
@@ -156,3 +158,69 @@ def test_rerun_flag_is_passed_to_the_runner(
     run_cases.main(argv)
 
     assert seen["rerun"] is expected
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"), [(["approve"], False), (["approve", "--primary-down"], True)]
+)
+def test_primary_down_flag_is_passed_to_the_runner(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], expected: bool
+) -> None:
+    seen: dict[str, object] = {}
+
+    async def fake_run_scenarios(*args: object, **kwargs: object) -> bool:
+        seen.update(kwargs)
+        return True
+
+    monkeypatch.setattr(run_cases, "run_scenarios", fake_run_scenarios)
+
+    run_cases.main(argv)
+
+    assert seen["primary_down"] is expected
+
+
+async def test_primary_down_without_a_configured_fallback_is_refused(tmp_path: Path) -> None:
+    [scenario] = resolve_scenarios(["approve"], load_scenarios())
+
+    with pytest.raises(LLMError, match="UW_OPENAI_API_KEY"):
+        await run_cases.run_scenarios(
+            [scenario], tmp_path, Settings(_env_file=None), primary_down=True
+        )
+
+
+def test_main_reports_a_missing_fallback_and_exits_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def refuse(*args: object, **kwargs: object) -> bool:
+        raise LLMError(
+            "--primary-down needs a fallback: set UW_OPENAI_API_KEY and UW_FALLBACK_MODEL"
+        )
+
+    monkeypatch.setattr(run_cases, "run_scenarios", refuse)
+
+    with pytest.raises(SystemExit) as exc:
+        run_cases.main(["approve", "--primary-down"])
+
+    assert exc.value.code == 2
+    assert "UW_FALLBACK_MODEL" in capsys.readouterr().err
+
+
+def test_trace_file_header_names_the_fallback_models_that_answered(tmp_path: Path) -> None:
+    scenario, case = _case("clean_approve")
+    case = case.model_copy(update={"fallback_models": ["fb-model"]})
+
+    text = write_trace_file(
+        tmp_path, scenario, case, _spans(case.case_id), outcome="APPROVE"
+    ).read_text()
+
+    assert "fallback: fb-model" in text.split("Trace for case")[0]
+
+
+def test_trace_file_without_fallback_has_no_fallback_header(tmp_path: Path) -> None:
+    scenario, case = _case("clean_approve")
+
+    text = write_trace_file(
+        tmp_path, scenario, case, _spans(case.case_id), outcome="APPROVE"
+    ).read_text()
+
+    assert "fallback:" not in text.split("Trace for case")[0]

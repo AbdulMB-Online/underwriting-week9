@@ -9,7 +9,7 @@ from mock_vendors.scenarios import load_scenarios
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RECOMMENDATION_OUT, RISK_OUT
 from underwriting.config import Settings
 from underwriting.db.repository import CaseRepository
-from underwriting.llm import FakeLLM, LLMTimeoutError
+from underwriting.llm import FakeLLM, LLMTruncatedError
 from underwriting.models import CaseStatus
 from underwriting.pipeline import RetryPolicy
 from underwriting.run_cases import InjectedFault, resolve_scenarios, run_scenarios
@@ -20,10 +20,10 @@ pytestmark = pytest.mark.integration
 async def test_one_failing_scenario_does_not_stop_the_others(
     test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
 ) -> None:
-    # first scenario's intake call times out; the second runs to a decision
+    # first scenario's intake fails with a non-retryable error and escalates; the second is decided
     llm = FakeLLM(
         [
-            LLMTimeoutError("foundry timed out"),
+            LLMTruncatedError("hit max_tokens"),
             INTAKE_OUT,
             ENRICHMENT_OUT,
             RISK_OUT,
@@ -36,10 +36,10 @@ async def test_one_failing_scenario_does_not_stop_the_others(
         scenarios, tmp_path, Settings(database_url=test_db_url), llm=llm
     )
 
-    assert all_match is False  # a crashed scenario is never a match
+    assert all_match is False  # an escalated scenario is not the expected outcome
     failed = (tmp_path / "APP-CLEAN-APPROVE.txt").read_text()
-    assert "actual:   ERROR" in failed and "LLMTimeoutError" in failed
-    assert "intake_agent" in failed  # the partial span recorded before the crash
+    assert "actual:   ESCALATED" in failed
+    assert "intake_agent" in failed  # the failed attempt is traced
     assert "result:   MISMATCH" in failed
     ran = (tmp_path / "APP-UNDISCLOSED-CLAIM.txt").read_text()
     assert "recommendation_agent" in ran  # the next scenario still ran all four agents

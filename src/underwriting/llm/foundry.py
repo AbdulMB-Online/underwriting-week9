@@ -81,11 +81,12 @@ class FoundryLLMClient:
         except httpx2.TransportError as exc:
             raise LLMTransientError(str(exc)) from exc
 
-    @classmethod
-    def _check_complete(cls, response: Any) -> None:
+    def _check_complete(self, response: Any) -> None:
         if getattr(response, "stop_reason", None) == "max_tokens":
             raise LLMTruncatedError(
-                "output hit max_tokens and is incomplete", usage=cls._usage(response)
+                "output hit max_tokens and is incomplete",
+                usage=self._usage(response),
+                model=self._model,
             )
 
     @staticmethod
@@ -127,6 +128,7 @@ class FoundryLLMClient:
             raise LLMSchemaError(
                 "model returned no tool_use block and no JSON in text",
                 usage=self._usage(response),
+                model=self._model,
             )
         try:
             parsed = output_model.model_validate(payload)
@@ -134,5 +136,6 @@ class FoundryLLMClient:
             raise LLMSchemaError(
                 f"output does not match {output_model.__name__}: {exc}",
                 usage=self._usage(response),
+                model=self._model,
             ) from exc
         return StructuredResult(parsed=parsed, usage=self._usage(response), model=self._model)

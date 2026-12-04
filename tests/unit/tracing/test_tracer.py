@@ -408,3 +408,18 @@ async def test_span_without_an_llm_call_has_no_model(tracer: Tracer, sink: InMem
     [rec] = await sink.spans_for_case(case_id)
     assert rec.model is None
     assert rec.fallback is False
+
+
+async def test_a_failed_call_on_the_fallback_is_attributed_to_its_model(
+    tracer: Tracer, sink: InMemorySpanSink
+):
+    case_id = uuid4()
+    bad = LLMSchemaError("bad json", usage=TokenUsage(input_tokens=90, output_tokens=40))
+    bad.model, bad.fallback = "fallback-m", True
+    with pytest.raises(LLMSchemaError):
+        async with tracer.span(case_id, "risk_scoring_agent", input={}) as span:
+            await span.wrap(FakeLLM([bad])).complete(system="s", prompt="p")
+
+    [rec] = await sink.spans_for_case(case_id)
+    assert (rec.model, rec.fallback) == ("fallback-m", True)
+    assert (rec.input_tokens, rec.output_tokens) == (90, 40)

@@ -6,7 +6,13 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from mock_vendors.app import create_app
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RECOMMENDATION_OUT, RISK_OUT
-from underwriting.llm import FakeLLM, FallbackLLMClient, LLMTimeoutError
+from underwriting.llm import (
+    FakeLLM,
+    FallbackLLMClient,
+    LLMSchemaError,
+    LLMTimeoutError,
+    TokenUsage,
+)
 from underwriting.models import CaseState, CaseStatus
 from underwriting.pipeline import RetryPolicy, build_graph, run_pipeline
 from underwriting.providers import VendorClients
@@ -100,3 +106,24 @@ async def test_both_providers_down_retries_three_times_then_escalates(
     assert "openai down" in done.escalation_reason  # the secondary's error is the one raised
     assert sleeps.delays == [0.5, 1.0]
     assert done.fallback_models == []
+
+
+async def test_fallback_answering_unusably_is_still_attributed_and_the_case_says_so(
+    sink: InMemorySpanSink, sleeps: Sleeps
+) -> None:
+    primary = FakeLLM([LLMTimeoutError("foundry down")], model="primary-m")
+    spent = TokenUsage(input_tokens=500, output_tokens=60)
+    bad = [LLMSchemaError("bad json", usage=spent) for _ in range(3)]
+    for error in bad:
+        error.model = "fallback-m"
+    secondary = FakeLLM(bad, model="fallback-m")
+    llm = FallbackLLMClient(primary, secondary, failure_threshold=1)
+    case = _case()
+
+    done = await run_pipeline(_graph(llm, sink, sleeps), case)
+
+    assert done.status is CaseStatus.ESCALATED
+    assert done.fallback_models == ["fallback-m"]  # tokens went to the fallback: say so
+    spans = [s for s in await sink.spans_for_case(case.case_id) if s.agent_name in LLM_AGENTS]
+    assert len(spans) == 3
+    assert all((s.model, s.fallback) == ("fallback-m", True) for s in spans)

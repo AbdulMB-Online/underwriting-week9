@@ -18,7 +18,7 @@ from typing import Any, cast
 from pydantic import BaseModel
 
 from underwriting.llm.client import LLMClient, StructuredResult, TextResult
-from underwriting.llm.errors import LLMTransientError
+from underwriting.llm.errors import LLMError, LLMTransientError
 
 
 class FallbackLLMClient:
@@ -67,10 +67,18 @@ class FallbackLLMClient:
                 result = await on_primary(self._primary)
             except LLMTransientError:
                 self._record_failure()
+            except LLMError:
+                # The primary answered, just not usably: it is up, so close the breaker.
+                self._record_success()
+                raise
             else:
                 self._record_success()
                 return result
-        answer = await on_primary(self._secondary)
+        try:
+            answer = await on_primary(self._secondary)
+        except LLMError as exc:
+            exc.fallback = True
+            raise
         return cast(R, answer.model_copy(update={"fallback": True}))
 
     async def complete(self, *, system: str, prompt: str) -> TextResult:

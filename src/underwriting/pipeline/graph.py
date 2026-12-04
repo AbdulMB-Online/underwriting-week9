@@ -71,10 +71,15 @@ def build_graph(
                     return await body(state, attempt)
                 except Exception as exc:
                     if attempt >= policy.max_attempts or not policy.is_retryable(exc):
-                        return {
+                        update: dict[str, Any] = {
                             "status": CaseStatus.ESCALATED,
                             "escalation_reason": _reason(agent, attempt, exc),
                         }
+                        model = getattr(exc, "model", None)
+                        if model and getattr(exc, "fallback", False):
+                            # the fallback spent tokens on this step even though it failed
+                            update["fallback_models"] = sorted({*state.fallback_models, model})
+                        return update
                     attempt += 1
                     await policy.sleep(policy.delay_before(attempt))
 

@@ -166,3 +166,47 @@ async def test_open_breaker_results_are_marked_as_fallback_too() -> None:
     fb = _fb(ScriptedLLM("p", LLMTimeoutError("x")), ScriptedLLM("s"), failure_threshold=1)
     await fb.complete(system="", prompt="")  # opens
     assert (await fb.complete(system="", prompt="")).fallback is True  # primary skipped
+
+
+async def test_an_error_raised_by_the_secondary_is_marked_as_a_fallback_error() -> None:
+    primary = ScriptedLLM("p", LLMTransientError("down"))
+    secondary = ScriptedLLM("s", LLMSchemaError("bad json"))
+    with pytest.raises(LLMSchemaError) as info:
+        await _fb(primary, secondary).structured(system="", prompt="", output_model=Out)
+    assert info.value.fallback is True
+
+
+async def test_an_error_raised_by_a_healthy_primary_is_not_marked_as_a_fallback_error() -> None:
+    primary = ScriptedLLM("p", LLMSchemaError("bad json"))
+    with pytest.raises(LLMSchemaError) as info:
+        await _fb(primary, ScriptedLLM("s")).structured(system="", prompt="", output_model=Out)
+    assert info.value.fallback is False
+
+
+async def test_a_probe_answered_with_a_non_outage_error_closes_the_breaker() -> None:
+    clock = Clock()
+    primary, secondary = ScriptedLLM("p", LLMTimeoutError("x")), ScriptedLLM("s")
+    fb = _fb(primary, secondary, clock, failure_threshold=1, cooldown_seconds=60)
+    await fb.complete(system="", prompt="")  # opens
+    clock.now += 61
+    primary.error = LLMSchemaError("bad json")  # the primary is back, but this answer is unusable
+    with pytest.raises(LLMSchemaError):
+        await fb.complete(system="", prompt="")  # the probe
+    primary.error = None
+    await fb.complete(system="", prompt="")
+    assert primary.calls == 3  # the primary was tried again at once: the breaker is closed
+    assert secondary.calls == 1
+
+
+async def test_an_outage_error_does_not_count_as_consecutive_across_a_non_outage_answer() -> None:
+    primary, secondary = ScriptedLLM("p", LLMTransientError("x")), ScriptedLLM("s")
+    fb = _fb(primary, secondary, failure_threshold=2)
+    await fb.complete(system="", prompt="")  # failure 1
+    primary.error = LLMSchemaError("bad json")  # the primary answers, though unusably
+    with pytest.raises(LLMSchemaError):
+        await fb.complete(system="", prompt="")
+    primary.error = LLMTransientError("x")
+    await fb.complete(system="", prompt="")  # failure 1 again, not 2
+    primary.error = None
+    await fb.complete(system="", prompt="")
+    assert primary.calls == 4  # the breaker never opened

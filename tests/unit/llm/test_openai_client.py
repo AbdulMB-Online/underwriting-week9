@@ -155,3 +155,25 @@ async def test_status_errors_are_classified(status: int, retryable: bool) -> Non
     with pytest.raises(LLMError) as info:
         await client.complete(system="", prompt="")
     assert info.value.retryable is retryable
+
+
+async def test_errors_that_spent_tokens_name_the_model_that_spent_them() -> None:
+    client, _ = _client(_response(content="Here is my assessment."))
+    with pytest.raises(LLMSchemaError) as schema:
+        await client.structured(system="", prompt="", output_model=Out)
+    assert schema.value.model == "fb-model"
+    cut, _ = _client(_response(content="half", finish_reason="length"))
+    with pytest.raises(LLMTruncatedError) as truncated:
+        await cut.complete(system="", prompt="")
+    assert truncated.value.model == "fb-model"
+
+
+async def test_a_response_without_usage_counts_zero_tokens_instead_of_crashing() -> None:
+    response = _response(content="hello")
+    response.usage = None
+    client, _ = _client(response)
+
+    result = await client.complete(system="", prompt="")
+
+    assert result.text == "hello"
+    assert (result.usage.input_tokens, result.usage.output_tokens) == (0, 0)

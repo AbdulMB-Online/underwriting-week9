@@ -216,3 +216,10 @@ async def test_results_name_the_deployment_not_the_base_model_the_api_reports() 
     structured = await client.structured(system="s", prompt="p", output_model=Out)
 
     assert structured.model == "dep"
+
+
+async def test_errors_that_spent_tokens_name_the_model_that_spent_them() -> None:
+    client, _ = _client(_response(SimpleNamespace(type="text", text="no tool")))
+    with pytest.raises(LLMSchemaError) as info:
+        await client.structured(system="", prompt="", output_model=Out)
+    assert info.value.model is not None

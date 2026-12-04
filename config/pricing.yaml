@@ -10,8 +10,8 @@ models:
     input_per_million_tokens: 8
     output_per_million_tokens: 40
   # Fallback (OpenAI). The key must equal UW_FALLBACK_MODEL exactly (check the API model id).
-  # Fill in both prices from the official pricing page; left blank, costing a case that used
-  # the fallback raises PricingNotConfiguredError.
+  # Prices supplied by the owner. A model with no entry here raises PricingNotConfiguredError
+  # when a case that used it is costed.
   gpt-5.5:
     input_per_million_tokens: 5
     output_per_million_tokens: 30

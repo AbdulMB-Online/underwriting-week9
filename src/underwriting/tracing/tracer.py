@@ -151,6 +151,11 @@ class ActiveSpan:
         usage = getattr(exc, "usage", None)
         if isinstance(usage, TokenUsage):
             self.add_usage(usage)
+            model = getattr(exc, "model", None)
+            if model:
+                self.model = model
+                if getattr(exc, "fallback", False):
+                    self.fallback_models.add(model)
 
     def wrap(self, llm: LLMClient) -> TracingLLM:
         return TracingLLM(llm, self)

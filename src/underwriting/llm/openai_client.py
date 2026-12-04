@@ -64,10 +64,10 @@ class OpenAILLMClient:
 
     @staticmethod
     def _usage(response: Any) -> TokenUsage:
-        return TokenUsage(
-            input_tokens=response.usage.prompt_tokens,
-            output_tokens=response.usage.completion_tokens,
-        )
+        usage = response.usage
+        if usage is None:  # some endpoints omit it; the answer is still good
+            return TokenUsage()
+        return TokenUsage(input_tokens=usage.prompt_tokens, output_tokens=usage.completion_tokens)
 
     async def _create(self, **kwargs: Any) -> Any:
         try:
@@ -81,11 +81,12 @@ class OpenAILLMClient:
         except httpx.TransportError as exc:
             raise LLMTransientError(str(exc)) from exc
 
-    @classmethod
-    def _check_complete(cls, response: Any) -> None:
+    def _check_complete(self, response: Any) -> None:
         if response.choices[0].finish_reason == "length":
             raise LLMTruncatedError(
-                "output hit max tokens and is incomplete", usage=cls._usage(response)
+                "output hit max tokens and is incomplete",
+                usage=self._usage(response),
+                model=self._model,
             )
 
     @staticmethod
@@ -142,6 +143,7 @@ class OpenAILLMClient:
             raise LLMSchemaError(
                 "model returned no usable tool call and no JSON in text",
                 usage=self._usage(response),
+                model=self._model,
             )
         try:
             parsed = output_model.model_validate(payload)
@@ -149,5 +151,6 @@ class OpenAILLMClient:
             raise LLMSchemaError(
                 f"output does not match {output_model.__name__}: {exc}",
                 usage=self._usage(response),
+                model=self._model,
             ) from exc
         return StructuredResult(parsed=parsed, usage=self._usage(response), model=self._model)

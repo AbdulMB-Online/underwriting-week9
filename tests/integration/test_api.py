@@ -7,10 +7,10 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from underwriting.api import create_app
 
 from mock_vendors.app import create_app as create_vendor_app
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RECOMMENDATION_OUT, RISK_OUT
+from underwriting.api import create_app
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.repository import CaseRepository
 from underwriting.llm import FakeLLM, LLMTruncatedError

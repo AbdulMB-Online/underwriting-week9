@@ -122,6 +122,7 @@ async def run_scenarios(
     llm: LLMClient | None = None,
     fault: InjectedFault | None = None,
     retry: RetryPolicy | None = None,
+    rerun: bool = False,
 ) -> bool:
     """Run each scenario (live Foundry unless `llm` is given) and write its trace file.
 
@@ -130,6 +131,9 @@ async def run_scenarios(
 
     With `fault`, the named agent times out that many times on every scenario. Once that reaches
     the retry limit the expected outcome becomes ESCALATED: a handled failure is the success case.
+
+    An application that already has a case is skipped unless `rerun` is set; a rerun is a new case
+    that supersedes the old one (design.md 3a).
     """
     policy = retry or RetryPolicy()
     injector = FaultInjector()
@@ -173,6 +177,13 @@ async def run_scenarios(
                 done: CaseState | None = None
                 error: str | None = None
                 try:
+                    existing = await repo.get_current_case(scenario.application_id)
+                    if existing is not None and not rerun:
+                        print(
+                            f"SKIP {scenario.key}: already has case {existing.case_id}"
+                            " (use --rerun for a new case)"
+                        )
+                        continue
                     raw = RawApplication.model_validate(scenario.application)
                     case = await repo.create_case(scenario.application_id, raw)
                     done = await run_pipeline(graph, case)
@@ -217,6 +228,11 @@ def main(argv: list[str] | None = None) -> None:
         metavar="AGENT[:TIMES]",
         help="make AGENT time out TIMES times (default 3) to demo retry-then-escalate",
     )
+    parser.add_argument(
+        "--rerun",
+        action="store_true",
+        help="run applications that already have a case again, as a new case superseding it",
+    )
     args = parser.parse_args(argv)
     export_langsmith_env()
     try:
@@ -229,7 +245,7 @@ def main(argv: list[str] | None = None) -> None:
     except UnknownScenarioError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
-    if not asyncio.run(run_scenarios(picked, args.out, Settings(), fault=fault)):
+    if not asyncio.run(run_scenarios(picked, args.out, Settings(), fault=fault, rerun=args.rerun)):
         raise SystemExit(1)
 
 

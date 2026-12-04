@@ -280,3 +280,23 @@ async def test_switching_login_switches_role(client: Client) -> None:
 
     assert as_applicant.json()["role"] == "applicant"
     assert as_underwriter.json()["role"] == "underwriter"
+
+
+async def test_the_conflict_comes_from_the_create_not_from_a_read_before_it(
+    client: Client,
+    repo: InMemoryCaseRepository,
+    decided_case: CaseState,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A case that appears between a read and the create must still be protected."""
+    foreign = repo.seed(derive(decided_case, owner="someone-else"))
+
+    async def stale_read(application_id: str) -> None:
+        return None  # the owner check, if done as a separate read, would pass here
+
+    monkeypatch.setattr(repo, "get_current_case", stale_read)
+    async with client(user="applicant") as http:
+        response = await http.post("/applications", json=APPLICATION)
+
+    assert response.status_code == 409
+    assert repo.cases == {foreign.case_id: foreign}

@@ -120,3 +120,30 @@ def test_the_scripts_talk_to_the_agreed_endpoints() -> None:
 
 def test_the_underwriter_page_shows_the_fallback_model_flag() -> None:
     assert "fallback" in _script("underwriter.js")
+
+
+# -- error handling in the pages (review findings) ---------------------------------------------
+
+
+def test_the_underwriter_page_checks_every_response_and_says_when_one_failed() -> None:
+    text = _script("underwriter.js")
+    html = (STATIC_DIR / "underwriter.html").read_text()
+
+    assert text.count("response.ok") + text.count("Response.ok") >= 2  # list and case detail
+    assert "401" in text and "403" in text  # sign in again / not an underwriter
+    assert 'id="error"' in html and 'getElementById("error")' in text
+
+
+def test_the_applicant_page_sends_an_expired_session_to_sign_in_and_names_server_errors() -> None:
+    text = _script("applicant.js")
+
+    assert text.count("401") >= 3  # submit, my applications, samples
+    assert re.search(r"status\s*>=\s*500", text)
+    assert "try again" in text.lower()
+
+
+def test_clearing_a_prefilled_field_removes_it_from_the_submission() -> None:
+    text = _script("applicant.js")
+
+    assert "deletePath" in text
+    assert not re.search(r'value\s*===\s*""\s*\)\s*continue', text)

@@ -1,5 +1,8 @@
 """Demo-grade auth building blocks: password hashes, signed expiring sessions, the two users."""
 
+import base64
+import json
+
 import pytest
 from pydantic import SecretStr
 
@@ -207,3 +210,59 @@ def test_a_blank_password_is_refused() -> None:
 
     with pytest.raises(AuthConfigError, match="UW_APPLICANT_PASSWORD"):
         AuthConfig.from_settings(settings)
+
+
+# -- hardening (review findings) ---------------------------------------------------------------
+
+
+def _signed(signer: SessionSigner, payload: dict[str, object]) -> str:
+    """A token with the right signature but a payload `issue` would never produce."""
+    body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    return f"{body}.{signer._sign(body)}"
+
+
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf"), "soon", None, True])
+def test_a_signed_token_with_a_non_finite_or_odd_expiry_is_rejected(expiry: object) -> None:
+    signer = _signer()
+
+    assert signer.read(_signed(signer, {"u": "applicant", "jti": "x", "exp": expiry})) is None
+
+
+def test_an_oversized_token_is_rejected_unread() -> None:
+    signer = _signer()
+
+    assert signer.read(signer.issue("u" * 5_000)) is None
+    assert signer.read("a" * 100_000) is None
+
+
+def test_a_revoked_token_is_rejected_but_another_of_the_same_user_is_not() -> None:
+    signer = _signer()
+    first, second = signer.issue("applicant"), signer.issue("applicant")
+
+    signer.revoke(first)
+
+    assert signer.read(first) is None
+    assert signer.read(second) == "applicant"
+
+
+def test_revoking_garbage_or_twice_is_harmless() -> None:
+    signer = _signer()
+    token = signer.issue("applicant")
+
+    signer.revoke("garbage")
+    signer.revoke(token)
+    signer.revoke(token)
+
+    assert signer.read(token) is None
+
+
+def test_the_revocation_list_forgets_a_token_once_it_has_expired() -> None:
+    now = [1_000.0]
+    signer = SessionSigner(SecretStr(SESSION_SECRET), ttl_seconds=60, clock=lambda: now[0])
+    signer.revoke(signer.issue("applicant"))
+    assert signer.revoked_count == 1
+
+    now[0] += 61
+    signer.read(signer.issue("applicant"))  # any read may tidy up
+
+    assert signer.revoked_count == 0

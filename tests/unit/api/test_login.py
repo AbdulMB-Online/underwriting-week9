@@ -1,6 +1,7 @@
 """Login, logout and /me: a signed, HTTP-only session cookie; no secrets in or around responses."""
 
 import logging
+import threading
 from typing import Any
 
 import httpx
@@ -15,7 +16,7 @@ from tests.api_helpers import (
     make_auth_config,
 )
 from tests.unit.api.conftest import Client
-from underwriting.api.auth import SESSION_COOKIE
+from underwriting.api.auth import SESSION_COOKIE, User, Users
 
 BAD_LOGINS = [
     ("applicant", "wrong-password"),
@@ -147,3 +148,42 @@ async def test_passwords_and_the_secret_never_appear_in_responses_or_logs(
         "wrong-password",
     ):
         assert secret not in everything
+
+
+@pytest.mark.parametrize("password", [APPLICANT_PASSWORD, "wrong-password"])
+async def test_the_password_check_does_not_run_on_the_event_loop(
+    client: Client, monkeypatch: pytest.MonkeyPatch, password: str
+) -> None:
+    """scrypt takes tens of milliseconds of CPU: on the loop it would stall every request."""
+    seen: list[int] = []
+    original = Users.authenticate
+
+    def spy(self: Users, username: str, pw: str) -> User | None:
+        seen.append(threading.get_ident())
+        return original(self, username, pw)
+
+    monkeypatch.setattr(Users, "authenticate", spy)
+    async with client() as http:
+        await http.post("/auth/login", json={"username": "applicant", "password": password})
+
+    assert seen and seen[0] != threading.get_ident()
+
+
+async def test_a_copied_cookie_stops_working_once_its_owner_logs_out(client: Client) -> None:
+    async with client(user="underwriter") as http:
+        copied = http.cookies[SESSION_COOKIE]
+        await http.post("/auth/logout")
+    async with client() as elsewhere:
+        replay = await elsewhere.get("/me", headers={"Cookie": f"{SESSION_COOKIE}={copied}"})
+
+    assert replay.status_code == 401
+
+
+async def test_logging_out_one_session_leaves_the_same_users_other_session_alone(
+    client: Client,
+) -> None:
+    async with client(user="applicant") as first, client(user="applicant") as second:
+        await first.post("/auth/logout")
+        still = await second.get("/me")
+
+    assert still.status_code == 200

@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from underwriting.db.repository import CaseNotFoundError, CaseRepository
+from underwriting.db.repository import ApplicationOwnedError, CaseNotFoundError, CaseRepository
 from underwriting.models import CaseState, RawApplication
 
 
@@ -21,7 +21,13 @@ class InMemoryCaseRepository(CaseRepository):
         raw_application: RawApplication,
         submitted_by: str | None = None,
     ) -> CaseState:
-        previous = await self.get_current_case(application_id)
+        previous = self._current(application_id)
+        if (
+            previous is not None
+            and submitted_by is not None
+            and previous.submitted_by != submitted_by
+        ):
+            raise ApplicationOwnedError(application_id)
         new = CaseState(
             application_id=application_id,
             raw_application=raw_application,
@@ -38,11 +44,14 @@ class InMemoryCaseRepository(CaseRepository):
     async def get_case(self, case_id: UUID) -> CaseState | None:
         return self.cases.get(case_id)
 
-    async def get_current_case(self, application_id: str) -> CaseState | None:
+    def _current(self, application_id: str) -> CaseState | None:
         return next(
             (c for c in self.cases.values() if c.application_id == application_id and c.is_current),
             None,
         )
+
+    async def get_current_case(self, application_id: str) -> CaseState | None:
+        return self._current(application_id)
 
     async def list_cases_for_application(self, application_id: str) -> list[CaseState]:
         own = [c for c in self.cases.values() if c.application_id == application_id]

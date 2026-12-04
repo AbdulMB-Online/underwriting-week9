@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Underwriting demo: case review</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Underwriter case review</h1>
+    <div class="row-actions"><span id="who" class="muted"></span><button id="logout" class="secondary" type="button">Sign out</button></div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Cases</h2>
+      <label>Show
+        <select id="filter">
+          <option value="">All cases</option>
+          <option value="ESCALATED">Escalated</option>
+          <option value="REFER_HUMAN">Referred to a human</option>
+          <option value="DECIDED">Decided</option>
+          <option value="APPROVE">Approved</option>
+          <option value="DENY">Denied</option>
+        </select>
+      </label>
+      <table>
+        <thead><tr><th>Application</th><th>Status</th><th>Outcome</th><th>Score</th><th>Submitted by</th><th>Created</th><th></th></tr></thead>
+        <tbody id="cases"></tbody>
+      </table>
+      <p id="cases-empty" class="muted"></p>
+    </section>
+    <section class="card" id="detail-card" hidden>
+      <h2 id="detail-title">Case</h2>
+      <div id="detail" class="split"></div>
+    </section>
+  </main>
+  <script src="/static/underwriter.js"></script>
+</body>
+</html>

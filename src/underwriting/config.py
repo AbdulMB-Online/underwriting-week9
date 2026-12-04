@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     fallback_enabled: bool = True
     fallback_failure_threshold: int = 3
     fallback_cooldown_seconds: float = 60.0
+    # Demo web UI logins (no defaults on purpose: the app will not start without them).
+    session_secret: SecretStr | None = None
+    applicant_password: SecretStr | None = None
+    underwriter_password: SecretStr | None = None
+    session_ttl_seconds: int = 8 * 3600
+    cookie_secure: bool = False
 
     @property
     def fallback_active(self) -> bool:

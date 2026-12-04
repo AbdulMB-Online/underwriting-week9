@@ -59,6 +59,8 @@ class CaseState(Contract):
     escalation_reason: str | None = None
     # Fallback models that answered any LLM call of this case; empty when the primary did.
     fallback_models: list[str] = Field(default_factory=list)
+    # Login name of the applicant who submitted the case; None for cases created without a login.
+    submitted_by: str | None = None
 
     @model_validator(mode="after")
     def _check_invariants(self) -> Self:

@@ -83,6 +83,15 @@ An application can be underwritten more than once, so `application_id` and `case
 - Each case stores its own `raw_application`, so every run keeps the exact input it saw.
 - **Resume is not a re-request.** Continuing the same run after a crash uses the checkpointer and keeps the same `case_id`. A new case is created only when the inputs or vendor data may have changed and the old result must stay reproducible.
 
+### Ownership and roles (web UI)
+
+Each case records `submitted_by`, the login that created it (`cases.submitted_by`, nullable; cases created before the UI have none and are visible to underwriters only). Rules:
+
+- An applicant reads only cases they submitted. Another user's case returns 404, not 403, so its existence is not confirmed.
+- Because a submit supersedes the application's current case, an applicant cannot submit an `application_id` whose current case belongs to someone else (409).
+- Applicants receive a separate response model (status, message, generic denial reason), never `CaseState`. Underwriters receive the full record and the trace, read-only.
+- Auth is demo-grade by design: see the README.
+
 ## 4. What each agent reads and produces
 
 Each agent is a plain async function `X_agent(inputs) -> Output` with one LLM call for its reasoning step. The graph node reads the slice below from the case record, calls the function, and writes the output.

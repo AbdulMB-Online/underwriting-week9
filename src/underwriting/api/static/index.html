@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Underwriting demo: sign in</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <form id="login-form" class="card narrow">
+      <h2>Underwriting demo</h2>
+      <label>Username
+        <input id="username" name="username" autocomplete="username" required>
+      </label>
+      <label>Password
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button id="login-submit" type="submit">Sign in</button>
+      <p class="muted">Demo-grade sign-in for the two seeded users: applicant and underwriter.</p>
+    </form>
+  </main>
+  <script src="/static/login.js"></script>
+</body>
+</html>

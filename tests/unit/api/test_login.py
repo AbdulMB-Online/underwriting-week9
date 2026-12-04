@@ -5,7 +5,6 @@ from typing import Any
 
 import httpx
 import pytest
-from underwriting.api.auth import SESSION_COOKIE
 
 from tests.api_helpers import (
     APPLICANT_PASSWORD,
@@ -16,6 +15,7 @@ from tests.api_helpers import (
     make_auth_config,
 )
 from tests.unit.api.conftest import Client
+from underwriting.api.auth import SESSION_COOKIE
 
 BAD_LOGINS = [
     ("applicant", "wrong-password"),

@@ -50,6 +50,7 @@ def _to_state(row: CaseRow) -> CaseState:
             "status": row.status,
             "escalation_reason": row.escalation_reason,
             "fallback_models": row.fallback_models,
+            "submitted_by": row.submitted_by,
         }
     )
 
@@ -63,7 +64,12 @@ class CaseRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = session_factory
 
-    async def create_case(self, application_id: str, raw_application: RawApplication) -> CaseState:
+    async def create_case(
+        self,
+        application_id: str,
+        raw_application: RawApplication,
+        submitted_by: str | None = None,
+    ) -> CaseState:
         """Create a case. Any current case for the application is superseded in the same
         transaction; its only changes are `is_current` and `superseded_by_case_id`."""
         async with self._sessions() as session, session.begin():
@@ -79,6 +85,7 @@ class CaseRepository:
                 application_id=application_id,
                 raw_application=raw_application,
                 supersedes_case_id=previous_id,
+                submitted_by=submitted_by,
             )
             # Order matters: free the "one current" slot, insert, then link old -> new
             # (the FK needs the new row to exist).
@@ -93,6 +100,7 @@ class CaseRepository:
                 status=new.status.value,
                 supersedes_case_id=previous_id,
                 is_current=True,
+                submitted_by=submitted_by,
                 raw_application=raw_application.model_dump(mode="json"),
                 created_at=new.created_at,
                 updated_at=new.created_at,
@@ -121,6 +129,18 @@ class CaseRepository:
                 .order_by(CaseRow.created_at.desc(), CaseRow.case_id)
             )
             return [_to_state(r) for r in rows]
+
+    async def list_cases(
+        self, *, submitted_by: str | None = None, current_only: bool = True
+    ) -> list[CaseState]:
+        """Cases newest first: only current ones by default, optionally one submitter's."""
+        query = select(CaseRow).order_by(CaseRow.created_at.desc(), CaseRow.case_id)
+        if current_only:
+            query = query.where(CaseRow.is_current)
+        if submitted_by is not None:
+            query = query.where(CaseRow.submitted_by == submitted_by)
+        async with self._sessions() as session:
+            return [_to_state(r) for r in await session.scalars(query)]
 
     async def get_current_case(self, application_id: str) -> CaseState | None:
         async with self._sessions() as session:

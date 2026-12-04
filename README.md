@@ -112,6 +112,29 @@ Fixtures are validated at startup: a missing or empty data folder, duplicate `ke
 
 Run it with `docker compose up mock-vendors` or `make mock-vendors`.
 
+## Web UI (demo)
+
+A small web UI is served by the same FastAPI app: plain HTML, CSS and JS in `src/underwriting/api/static/`, no build step.
+
+> **Demo-grade auth, not production auth.** Two seeded users, no registration, password reset or lockout, and HTTPS is not enforced. Sessions are stateless signed cookies, so logout only clears the cookie. Do not expose it to the internet.
+
+Run it (needs Postgres and the Foundry settings, like the API):
+
+```bash
+# in .env: UW_SESSION_SECRET (32+ random characters), UW_APPLICANT_PASSWORD, UW_UNDERWRITER_PASSWORD
+uv run alembic upgrade head                     # adds cases.submitted_by (migration 0004)
+uv run uvicorn underwriting.api.server:create --factory --port 8000
+```
+
+Open <http://localhost:8000>. The app refuses to start without the three settings above. Set `UW_COOKIE_SECURE=true` when serving over HTTPS.
+
+| Login | Can do | Cannot do |
+|---|---|---|
+| `applicant` | Submit an application (or fill the form from a synthetic sample), see the status of their own cases | See a score, factors, trace, escalation reason or model names; read another user's case |
+| `underwriter` | List every current case (referred and escalated first, filter by status), open a case for its decision, score, factors, enrichment, escalation reason, fallback flag and full trace | Submit applications; change a case (read-only) |
+
+The applicant sees only: approved, denied (with a generic reason), or "under review". Referred and escalated cases both read "under review". This is enforced in the API (a separate response model), not just hidden in the page. A submit takes about 7 to 10 seconds because the pipeline runs inside the request, so the button is disabled while it runs; the endpoint is not idempotent (a second POST creates a second case).
+
 ## Quickstart (Docker)
 
 Prerequisite: Docker with Compose.

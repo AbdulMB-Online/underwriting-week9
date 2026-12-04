@@ -3,11 +3,11 @@
 from typing import Any
 
 import pytest
-from underwriting.api.views import ApplicantCaseView, ApplicantStatus, to_applicant_view
 
 from tests.pipeline_data import RAW, RECOMMENDATION_OUT, RISK_OUT
 from tests.unit.api.conftest import APPLICATION, Client, derive
 from tests.unit.api.fakes import InMemoryCaseRepository
+from underwriting.api.views import ApplicantCaseView, ApplicantStatus, to_applicant_view
 from underwriting.llm import LLMTruncatedError
 from underwriting.models import CaseState, CaseStatus, DecisionOutcome
 

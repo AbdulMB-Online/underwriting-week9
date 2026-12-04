@@ -6,11 +6,11 @@ from uuid import uuid4
 
 import pytest
 from pydantic import SecretStr
-from underwriting.api.auth import SESSION_COOKIE, SessionSigner
 
 from tests.api_helpers import SESSION_SECRET, login
 from tests.unit.api.conftest import APPLICATION, FULL_RUN, Client, derive
 from tests.unit.api.fakes import InMemoryCaseRepository
+from underwriting.api.auth import SESSION_COOKIE, SessionSigner
 from underwriting.models import CaseState, CaseStatus
 
 SOME_CASE = "6f1c2a52-8f0e-4f64-9a07-0d2f9b0c6a11"

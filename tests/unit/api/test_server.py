@@ -3,13 +3,13 @@
 from pathlib import Path
 
 import pytest
-from underwriting.api.auth import AuthConfigError
 
 from tests.api_helpers import (
     APPLICANT_PASSWORD,
     SESSION_SECRET,
     UNDERWRITER_PASSWORD,
 )
+from underwriting.api.auth import AuthConfigError
 from underwriting.api.server import create
 
 ROOT = Path(__file__).resolve().parents[3]

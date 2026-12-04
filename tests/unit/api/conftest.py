@@ -8,13 +8,13 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from underwriting.api.auth import AuthConfig
 
 from mock_vendors.app import create_app as create_vendor_app
 from tests.api_helpers import login, make_auth_config
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RAW, RECOMMENDATION_OUT, RISK_OUT
 from tests.unit.api.fakes import InMemoryCaseRepository
 from underwriting.api import create_app
+from underwriting.api.auth import AuthConfig
 from underwriting.llm import FakeLLM
 from underwriting.models import CaseState, CaseStatus, DecisionOutcome
 from underwriting.pipeline import build_graph, run_pipeline

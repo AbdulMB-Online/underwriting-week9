@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 from pydantic import SecretStr
+
 from underwriting.api.auth import AuthConfig
 
 APPLICANT_PASSWORD = "applicant-test-password"

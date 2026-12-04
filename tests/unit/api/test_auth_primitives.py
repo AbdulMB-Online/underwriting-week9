@@ -2,6 +2,14 @@
 
 import pytest
 from pydantic import SecretStr
+
+from tests.api_helpers import (
+    APPLICANT_PASSWORD,
+    SESSION_SECRET,
+    UNDERWRITER_PASSWORD,
+    make_auth_config,
+)
+from underwriting.api import auth
 from underwriting.api.auth import (
     AuthConfig,
     AuthConfigError,
@@ -11,14 +19,6 @@ from underwriting.api.auth import (
     hash_password,
     verify_password,
 )
-
-from tests.api_helpers import (
-    APPLICANT_PASSWORD,
-    SESSION_SECRET,
-    UNDERWRITER_PASSWORD,
-    make_auth_config,
-)
-from underwriting.api import auth
 from underwriting.config import Settings
 
 # -- password hashes ---------------------------------------------------------------------------

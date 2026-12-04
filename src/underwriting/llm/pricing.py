@@ -39,8 +39,35 @@ class Pricing(BaseModel):
         ) / 1_000_000
 
 
-def load_pricing(path: Path | None = None) -> Pricing:
+class ModelPrice(BaseModel):
+    """One model's prices; `None` means the owner has not supplied them yet."""
+
+    input_per_million_tokens: float | None = Field(default=None, ge=0)
+    output_per_million_tokens: float | None = Field(default=None, ge=0)
+
+
+class PricingTable(BaseModel):
+    """Prices per model. `default_model` prices spans that name no model (older traces)."""
+
+    currency: str = "USD"
+    default_model: str
+    models: dict[str, ModelPrice] = Field(default_factory=dict)
+
+    def for_model(self, model: str | None) -> Pricing:
+        name = model or self.default_model
+        price = self.models.get(name)
+        if price is None:
+            raise PricingNotConfiguredError(f"no price for model {name!r} in config/pricing.yaml")
+        pricing = Pricing(model=name, currency=self.currency, **price.model_dump())
+        if not pricing.configured:
+            raise PricingNotConfiguredError(
+                f"prices for model {name!r} are not set in config/pricing.yaml"
+            )
+        return pricing
+
+
+def load_pricing(path: Path | None = None) -> PricingTable:
     """Load prices from `path`, else UW_PRICING_PATH, else the repo's config/pricing.yaml."""
     resolved = path or Settings().pricing_path or DEFAULT_PRICING_PATH
     data = yaml.safe_load(resolved.read_text())
-    return Pricing.model_validate(data)
+    return PricingTable.model_validate(data)

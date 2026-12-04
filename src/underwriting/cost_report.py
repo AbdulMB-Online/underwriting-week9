@@ -16,7 +16,7 @@ import yaml
 from pydantic import ValidationError
 
 from underwriting.llm.client import TokenUsage
-from underwriting.llm.pricing import Pricing, PricingNotConfiguredError, load_pricing
+from underwriting.llm.pricing import PricingNotConfiguredError, PricingTable, load_pricing
 
 # repo root = src/underwriting/cost_report.py -> parents[2]
 DEFAULT_TRACES_DIR = Path(__file__).resolve().parents[2] / "docs" / "traces"
@@ -25,7 +25,8 @@ _APPLICATION = re.compile(r"^Application:\s+(\S+)", re.MULTILINE)
 _SUMMARY = re.compile(r"^(\d+) spans, (\d+) ms, (\d+) tokens in / (\d+) out$", re.MULTILINE)
 # "1. intake_agent  [ok   ]  attempt 1  1461 ms  tokens 3056 in / 376 out"
 _SPAN = re.compile(
-    r"^\d+\. \S+\s+\[\w+\s*\]\s+attempt \d+\s+(\d+) ms\s+tokens (\d+) in / (\d+) out",
+    r"^\d+\. \S+\s+\[\w+\s*\]\s+attempt \d+\s+(\d+) ms\s+tokens (\d+) in / (\d+) out"
+    r"(?:  model (\S+)(  FALLBACK)?)?",
     re.MULTILINE,
 )
 _NO_SPANS = "(no spans recorded)"
@@ -44,10 +45,15 @@ class CaseCost:
     latency_ms: int
     cost: float
     note: str = ""  # set when the case has no spans to price (it crashed before its first step)
+    fallback_models: tuple[str, ...] = ()  # fallback models that answered a span of this case
+    models: tuple[str, ...] = ()  # every model that answered, for the report header
 
 
-def cost_of_trace_file(path: Path, pricing: Pricing) -> CaseCost:
-    """Sum every span (failed attempts included: they were billed and took time)."""
+def cost_of_trace_file(path: Path, pricing: PricingTable) -> CaseCost:
+    """Sum every span (failed attempts included: they were billed and took time).
+
+    Each span is priced by the model that answered it; a span naming no model (an older trace)
+    is priced at the table's default model."""
     text = path.read_text(encoding="utf-8")
     app = _APPLICATION.search(text)
     if app is None:
@@ -58,9 +64,9 @@ def cost_of_trace_file(path: Path, pricing: Pricing) -> CaseCost:
             raise TraceFormatError(f"{path} has no span lines and is not an empty trace")
         return CaseCost(app.group(1), 0, 0, 0, 0.0, note=_NO_SPANS_NOTE)
 
-    latency = sum(int(ms) for ms, _, _ in spans)
-    tokens_in = sum(int(i) for _, i, _ in spans)
-    tokens_out = sum(int(o) for _, _, o in spans)
+    latency = sum(int(ms) for ms, *_ in spans)
+    tokens_in = sum(int(i) for _, i, *_ in spans)
+    tokens_out = sum(int(o) for _, _, o, *_ in spans)
     summary = _SUMMARY.search(text)
     if summary is None or tuple(map(int, summary.groups())) != (
         len(spans),
@@ -69,11 +75,26 @@ def cost_of_trace_file(path: Path, pricing: Pricing) -> CaseCost:
         tokens_out,
     ):
         raise TraceFormatError(f"{path}: span lines do not match the trace's summary line")
-    cost = pricing.cost(TokenUsage(input_tokens=tokens_in, output_tokens=tokens_out))
-    return CaseCost(app.group(1), tokens_in, tokens_out, latency, cost)
+    cost = sum(
+        pricing.for_model(model or None).cost(
+            TokenUsage(input_tokens=int(tok_in), output_tokens=int(tok_out))
+        )
+        for _, tok_in, tok_out, model, _ in spans
+    )
+    fallback_models = tuple(sorted({model for *_, model, flag in spans if flag}))
+    models = tuple(sorted({model or pricing.default_model for *_, model, _ in spans}))
+    return CaseCost(
+        app.group(1),
+        tokens_in,
+        tokens_out,
+        latency,
+        cost,
+        fallback_models=fallback_models,
+        models=models,
+    )
 
 
-def load_case_costs(traces_dir: Path, pricing: Pricing) -> list[CaseCost]:
+def load_case_costs(traces_dir: Path, pricing: PricingTable) -> list[CaseCost]:
     return [cost_of_trace_file(p, pricing) for p in sorted(traces_dir.glob("APP-*.txt"))]
 
 
@@ -81,11 +102,18 @@ def _line(name: str, tokens_in: int, tokens_out: int, ms: int, cost: float) -> t
     return (name, f"{tokens_in:,}", f"{tokens_out:,}", f"{ms / 1000:.1f}", f"{cost:.4f}")
 
 
+def _label(row: CaseCost) -> str:
+    label = f"{row.application_id} ({row.note})" if row.note else row.application_id
+    if row.fallback_models:
+        label += f" [fallback: {', '.join(row.fallback_models)}]"
+    return label
+
+
 def render_cost_table(rows: list[CaseCost], currency: str) -> str:
     header = ("Application", "Input tok", "Output tok", "Latency (s)", f"Cost ({currency})")
     case_lines = [
         _line(
-            f"{r.application_id} ({r.note})" if r.note else r.application_id,
+            _label(r),
             r.input_tokens,
             r.output_tokens,
             r.latency_ms,
@@ -137,8 +165,11 @@ def main(argv: list[str] | None = None) -> None:
     if not rows:
         print(f"error: no APP-*.txt trace files in {args.traces_dir}", file=sys.stderr)
         raise SystemExit(1)
-    print(
-        f"Model {pricing.model}: {pricing.input_per_million_tokens} / "
-        f"{pricing.output_per_million_tokens} {pricing.currency} per 1M input / output tokens\n"
+    used = {m for r in rows for m in r.models} or {pricing.default_model}
+    ordered = sorted(used, key=lambda m: (m != pricing.default_model, m))
+    prices = [pricing.for_model(m) for m in ordered]  # every used model was priced above
+    listing = "; ".join(
+        f"{p.model}: {p.input_per_million_tokens} / {p.output_per_million_tokens}" for p in prices
     )
+    print(f"Prices ({pricing.currency} per 1M input / output tokens): {listing}\n")
     print(render_cost_table(rows, pricing.currency), end="")

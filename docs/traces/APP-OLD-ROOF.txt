@@ -1,14 +1,14 @@
 Application: APP-OLD-ROOF  (old_roof)
 Scenario:    24-year-old asphalt roof: require inspection / roof surfacing schedule.
-case_id:  63d4c0ac-dc01-46dd-80d4-3506b615a6cb
+case_id:  f8861dca-32f8-48e7-bab1-211d02f9a2f5
 expected: REFER_HUMAN
 actual:   REFER_HUMAN
 result:   MATCH
-Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
-4 spans, 9424 ms, 7410 tokens in / 2621 out
+Trace for case f8861dca-32f8-48e7-bab1-211d02f9a2f5
+4 spans, 9202 ms, 7418 tokens in / 2571 out
 
-1. intake_agent  [ok   ]  attempt 1  2599 ms  tokens 3048 in / 746 out
-     started: 2026-12-03T21:10:48.674359+00:00
+1. intake_agent  [ok   ]  attempt 1  2405 ms  tokens 3048 in / 732 out  model claude-opus-5-5-fast
+     started: 2026-12-04T02:53:57.030936+00:00
      input:   {
                 "notes": "Original roof, owner reports no leaks.",
                 "structured": {
@@ -48,13 +48,13 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                 "issues": [
                   {
                     "field": "property.roof_age_years",
-                    "message": "Inconsistent roof age: notes say 'original roof', but the house was built in 1992, which would make the roof about 33 years old. The stated roof_age_years is 24. Kept the structured value of 24; verify the roof age or replacement date with an inspection or documentation.",
+                    "message": "Notes say 'Original roof', but the home was built in 1992. That would make the roof about 33 years old, not the stated 24. The structured value (24) was kept. Ask for proof of roof age or the date it was replaced.",
                     "severity": "WARNING"
                   },
                   {
-                    "field": "property.roof_material",
-                    "message": "Asphalt shingle roof is at least 24 years old, which is at or past typical service life. Owner reports no leaks (notes). Consider a roof inspection or condition report.",
-                    "severity": "INFO"
+                    "field": "property.roof_age_years",
+                    "message": "Asphalt shingle roof is 24 or more years old, which is at or past the end of its typical service life. Roof condition matters for rating. A roof inspection is recommended. The 'no leaks' report comes from the owner and has not been checked.",
+                    "severity": "WARNING"
                   }
                 ],
                 "application": {
@@ -89,11 +89,11 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                   },
                   "self_disclosed_claims": []
                 },
-                "completeness": 0.95
+                "completeness": 1.0
               }
 
-2. enrichment_agent  [ok   ]  attempt 1  827 ms  tokens 1472 in / 184 out
-     started: 2026-12-03T21:10:51.279314+00:00
+2. enrichment_agent  [ok   ]  attempt 1  838 ms  tokens 1472 in / 182 out  model claude-opus-5-5-fast
+     started: 2026-12-04T02:53:59.442559+00:00
      input:   {
                 "coverage": {
                   "deductible": 1000,
@@ -134,43 +134,43 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                   {
                     "source": "clue",
                     "status": "OK",
-                    "latency_ms": 0.47675002133473754,
+                    "latency_ms": 0.5804169923067093,
                     "response_ref": "APP-OLD-ROOF:clue"
                   },
                   {
                     "source": "property",
                     "status": "OK",
-                    "latency_ms": 0.24258301709778607,
+                    "latency_ms": 0.5340419884305447,
                     "response_ref": "APP-OLD-ROOF:property"
                   },
                   {
                     "source": "flood",
                     "status": "OK",
-                    "latency_ms": 0.19579101353883743,
+                    "latency_ms": 0.46254199696704745,
                     "response_ref": "APP-OLD-ROOF:flood"
                   },
                   {
                     "source": "wildfire",
                     "status": "OK",
-                    "latency_ms": 0.193290994502604,
+                    "latency_ms": 0.7534169999416918,
                     "response_ref": "APP-OLD-ROOF:wildfire"
                   },
                   {
                     "source": "ppc",
                     "status": "OK",
-                    "latency_ms": 0.1854579895734787,
+                    "latency_ms": 0.36779200308956206,
                     "response_ref": "APP-OLD-ROOF:ppc"
                   },
                   {
                     "source": "wind_hail",
                     "status": "OK",
-                    "latency_ms": 0.1776670105755329,
+                    "latency_ms": 0.31495801522396505,
                     "response_ref": "APP-OLD-ROOF:wind_hail"
                   },
                   {
                     "source": "insurance_score",
                     "status": "OK",
-                    "latency_ms": 0.17587500042282045,
+                    "latency_ms": 0.2672910050023347,
                     "response_ref": "APP-OLD-ROOF:insurance_score"
                   }
                 ],
@@ -184,8 +184,8 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                 "vendor_roof_age_years": 24
               }
 
-3. risk_scoring_agent  [ok   ]  attempt 1  3383 ms  tokens 1382 in / 937 out
-     started: 2026-12-03T21:10:52.116589+00:00
+3. risk_scoring_agent  [ok   ]  attempt 1  3498 ms  tokens 1382 in / 988 out  model claude-opus-5-5-fast
+     started: 2026-12-04T02:54:00.292947+00:00
      input:   {
                 "enrichment": {
                   "data_gaps": [],
@@ -195,43 +195,43 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                     {
                       "source": "clue",
                       "status": "OK",
-                      "latency_ms": 0.47675002133473754,
+                      "latency_ms": 0.5804169923067093,
                       "response_ref": "APP-OLD-ROOF:clue"
                     },
                     {
                       "source": "property",
                       "status": "OK",
-                      "latency_ms": 0.24258301709778607,
+                      "latency_ms": 0.5340419884305447,
                       "response_ref": "APP-OLD-ROOF:property"
                     },
                     {
                       "source": "flood",
                       "status": "OK",
-                      "latency_ms": 0.19579101353883743,
+                      "latency_ms": 0.46254199696704745,
                       "response_ref": "APP-OLD-ROOF:flood"
                     },
                     {
                       "source": "wildfire",
                       "status": "OK",
-                      "latency_ms": 0.193290994502604,
+                      "latency_ms": 0.7534169999416918,
                       "response_ref": "APP-OLD-ROOF:wildfire"
                     },
                     {
                       "source": "ppc",
                       "status": "OK",
-                      "latency_ms": 0.1854579895734787,
+                      "latency_ms": 0.36779200308956206,
                       "response_ref": "APP-OLD-ROOF:ppc"
                     },
                     {
                       "source": "wind_hail",
                       "status": "OK",
-                      "latency_ms": 0.1776670105755329,
+                      "latency_ms": 0.31495801522396505,
                       "response_ref": "APP-OLD-ROOF:wind_hail"
                     },
                     {
                       "source": "insurance_score",
                       "status": "OK",
-                      "latency_ms": 0.17587500042282045,
+                      "latency_ms": 0.2672910050023347,
                       "response_ref": "APP-OLD-ROOF:insurance_score"
                     }
                   ],
@@ -284,67 +284,67 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                   {
                     "factor": "year_built",
                     "points": 30,
-                    "explanation": "The home was built in 1992. At over 30 years old, its original systems (plumbing, electrical, HVAC) and construction standards are older than current codes, which adds some risk."
+                    "explanation": "The home was built in 1992, so it is over 30 years old. Older homes are more likely to have aging plumbing, electrical and other systems, which adds a moderate amount of risk."
                   },
                   {
                     "factor": "roof_age",
                     "points": 160,
-                    "explanation": "The roof is 24 years old, which is at or past the typical service life of common roofing materials such as asphalt shingles. An aging roof is more likely to leak, fail in a storm, or need replacement, so it is the main risk driver in this case."
+                    "explanation": "The roof is 24 years old, which is at or past the normal service life for most common roofing materials. Old roofs are more likely to leak and to be damaged by wind or hail, and they cost more to repair or replace when claims happen. This is the biggest risk factor in the case."
                   },
                   {
                     "factor": "flood_zone",
                     "points": 0,
-                    "explanation": "The property is in FEMA flood zone X, a low-to-moderate flood hazard area, so it adds no flood risk."
+                    "explanation": "The property is in flood zone X, which is outside the high-risk flood area, so it adds no flood risk to the score."
                   },
                   {
                     "factor": "wildfire",
                     "points": 0,
-                    "explanation": "The wildfire score is 5, which means very low wildfire exposure at this location."
+                    "explanation": "The wildfire score is 5, which means very little wildfire exposure, so this factor adds no risk."
                   },
                   {
                     "factor": "ppc_class",
                     "points": 0,
-                    "explanation": "The Public Protection Classification is 3, which means strong local fire protection and good access to firefighting resources."
+                    "explanation": "The PPC class is 3, which means fire protection in the area is strong, so this factor adds no risk."
                   },
                   {
                     "factor": "wind_hail",
                     "points": 0,
-                    "explanation": "The wind/hail score is 20, which means relatively low exposure to wind and hail events in this area."
+                    "explanation": "The wind/hail score is 20, which is low exposure, so this factor adds no risk on its own. The old roof still makes the home more vulnerable to the wind and hail that does occur."
                   },
                   {
                     "factor": "insurance_score",
                     "points": 0,
-                    "explanation": "The applicant's insurance score is EXCELLENT, which is associated with lower expected loss frequency."
+                    "explanation": "The applicant's insurance score is Excellent. This is linked to lower expected losses, so it adds no risk."
                   },
                   {
                     "factor": "prior_claims",
                     "points": 0,
-                    "explanation": "The applicant reported no prior claims, so there is no loss history to suggest elevated risk."
+                    "explanation": "There are no prior claims on record, so this factor adds no risk."
                   },
                   {
                     "factor": "undisclosed_claims",
                     "points": 0,
-                    "explanation": "Vendor data found no claims that were missing from the application, so the disclosure appears complete."
+                    "explanation": "Vendor data found no claims that were left off the application, so the applicant's disclosures match the outside records."
                   },
                   {
                     "factor": "occupancy",
                     "points": 0,
-                    "explanation": "The home is owner-occupied, which usually means better upkeep and quicker attention to problems than rentals or vacant homes."
+                    "explanation": "The owner lives in the home, which usually means better upkeep and quicker discovery of problems, so this factor adds no risk."
                   },
                   {
                     "factor": "data_gaps",
                     "points": 0,
-                    "explanation": "There were no other gaps in vendor data, so the assessment is based on complete information."
+                    "explanation": "No other vendor data was missing, so the score is based on complete information."
                   }
                 ],
                 "adjustment": null,
-                "explanation": "This case's risk comes almost entirely from the 24-year-old roof, which is at or past its expected service life, plus some extra risk from the home's 1992 construction. All other factors are favorable: low flood, wildfire, and wind/hail exposure, strong fire protection, an excellent insurance score, no claims history, and owner occupancy. The overall score is LOW, but the roof's condition is worth checking, for example through an inspection or proof of recent repairs.",
+                "explanation": "This case's risk comes almost entirely from the 24-year-old roof, which accounts for most of the score, with a smaller amount from the home being built in 1992. Every other factor is favorable: low flood, wildfire and wind/hail exposure, good fire protection, an Excellent insurance score, no prior or undisclosed claims, and an owner living in the home. The overall band is Low, but because the roof dominates the score, an underwriter may want to confirm the roof's condition or recent updates.",
                 "referral_triggers": [],
                 "scorecard_version": "1.1.0"
               }
 
-4. recommendation_agent  [ok   ]  attempt 1  2615 ms  tokens 1508 in / 754 out
-     started: 2026-12-03T21:10:55.509486+00:00
+4. recommendation_agent  [ok   ]  attempt 1  2461 ms  tokens 1516 in / 669 out  model claude-opus-5-5-fast
+     started: 2026-12-04T02:54:03.799612+00:00
      input:   {
                 "risk": {
                   "tier": "LOW",
@@ -353,61 +353,61 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                     {
                       "factor": "year_built",
                       "points": 30,
-                      "explanation": "The home was built in 1992. At over 30 years old, its original systems (plumbing, electrical, HVAC) and construction standards are older than current codes, which adds some risk."
+                      "explanation": "The home was built in 1992, so it is over 30 years old. Older homes are more likely to have aging plumbing, electrical and other systems, which adds a moderate amount of risk."
                     },
                     {
                       "factor": "roof_age",
                       "points": 160,
-                      "explanation": "The roof is 24 years old, which is at or past the typical service life of common roofing materials such as asphalt shingles. An aging roof is more likely to leak, fail in a storm, or need replacement, so it is the main risk driver in this case."
+                      "explanation": "The roof is 24 years old, which is at or past the normal service life for most common roofing materials. Old roofs are more likely to leak and to be damaged by wind or hail, and they cost more to repair or replace when claims happen. This is the biggest risk factor in the case."
                     },
                     {
                       "factor": "flood_zone",
                       "points": 0,
-                      "explanation": "The property is in FEMA flood zone X, a low-to-moderate flood hazard area, so it adds no flood risk."
+                      "explanation": "The property is in flood zone X, which is outside the high-risk flood area, so it adds no flood risk to the score."
                     },
                     {
                       "factor": "wildfire",
                       "points": 0,
-                      "explanation": "The wildfire score is 5, which means very low wildfire exposure at this location."
+                      "explanation": "The wildfire score is 5, which means very little wildfire exposure, so this factor adds no risk."
                     },
                     {
                       "factor": "ppc_class",
                       "points": 0,
-                      "explanation": "The Public Protection Classification is 3, which means strong local fire protection and good access to firefighting resources."
+                      "explanation": "The PPC class is 3, which means fire protection in the area is strong, so this factor adds no risk."
                     },
                     {
                       "factor": "wind_hail",
                       "points": 0,
-                      "explanation": "The wind/hail score is 20, which means relatively low exposure to wind and hail events in this area."
+                      "explanation": "The wind/hail score is 20, which is low exposure, so this factor adds no risk on its own. The old roof still makes the home more vulnerable to the wind and hail that does occur."
                     },
                     {
                       "factor": "insurance_score",
                       "points": 0,
-                      "explanation": "The applicant's insurance score is EXCELLENT, which is associated with lower expected loss frequency."
+                      "explanation": "The applicant's insurance score is Excellent. This is linked to lower expected losses, so it adds no risk."
                     },
                     {
                       "factor": "prior_claims",
                       "points": 0,
-                      "explanation": "The applicant reported no prior claims, so there is no loss history to suggest elevated risk."
+                      "explanation": "There are no prior claims on record, so this factor adds no risk."
                     },
                     {
                       "factor": "undisclosed_claims",
                       "points": 0,
-                      "explanation": "Vendor data found no claims that were missing from the application, so the disclosure appears complete."
+                      "explanation": "Vendor data found no claims that were left off the application, so the applicant's disclosures match the outside records."
                     },
                     {
                       "factor": "occupancy",
                       "points": 0,
-                      "explanation": "The home is owner-occupied, which usually means better upkeep and quicker attention to problems than rentals or vacant homes."
+                      "explanation": "The owner lives in the home, which usually means better upkeep and quicker discovery of problems, so this factor adds no risk."
                     },
                     {
                       "factor": "data_gaps",
                       "points": 0,
-                      "explanation": "There were no other gaps in vendor data, so the assessment is based on complete information."
+                      "explanation": "No other vendor data was missing, so the score is based on complete information."
                     }
                   ],
                   "adjustment": null,
-                  "explanation": "This case's risk comes almost entirely from the 24-year-old roof, which is at or past its expected service life, plus some extra risk from the home's 1992 construction. All other factors are favorable: low flood, wildfire, and wind/hail exposure, strong fire protection, an excellent insurance score, no claims history, and owner occupancy. The overall score is LOW, but the roof's condition is worth checking, for example through an inspection or proof of recent repairs.",
+                  "explanation": "This case's risk comes almost entirely from the 24-year-old roof, which accounts for most of the score, with a smaller amount from the home being built in 1992. Every other factor is favorable: low flood, wildfire and wind/hail exposure, good fire protection, an Excellent insurance score, no prior or undisclosed claims, and an owner living in the home. The overall band is Low, but because the roof dominates the score, an underwriter may want to confirm the roof's condition or recent updates.",
                   "referral_triggers": [],
                   "scorecard_version": "1.1.0"
                 },
@@ -415,13 +415,13 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                   "issues": [
                     {
                       "field": "property.roof_age_years",
-                      "message": "Inconsistent roof age: notes say 'original roof', but the house was built in 1992, which would make the roof about 33 years old. The stated roof_age_years is 24. Kept the structured value of 24; verify the roof age or replacement date with an inspection or documentation.",
+                      "message": "Notes say 'Original roof', but the home was built in 1992. That would make the roof about 33 years old, not the stated 24. The structured value (24) was kept. Ask for proof of roof age or the date it was replaced.",
                       "severity": "WARNING"
                     },
                     {
-                      "field": "property.roof_material",
-                      "message": "Asphalt shingle roof is at least 24 years old, which is at or past typical service life. Owner reports no leaks (notes). Consider a roof inspection or condition report.",
-                      "severity": "INFO"
+                      "field": "property.roof_age_years",
+                      "message": "Asphalt shingle roof is 24 or more years old, which is at or past the end of its typical service life. Roof condition matters for rating. A roof inspection is recommended. The 'no leaks' report comes from the owner and has not been checked.",
+                      "severity": "WARNING"
                     }
                   ],
                   "application": {
@@ -456,7 +456,7 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                     },
                     "self_disclosed_claims": []
                   },
-                  "completeness": 0.95
+                  "completeness": 1.0
                 },
                 "enrichment": {
                   "data_gaps": [],
@@ -466,43 +466,43 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
                     {
                       "source": "clue",
                       "status": "OK",
-                      "latency_ms": 0.47675002133473754,
+                      "latency_ms": 0.5804169923067093,
                       "response_ref": "APP-OLD-ROOF:clue"
                     },
                     {
                       "source": "property",
                       "status": "OK",
-                      "latency_ms": 0.24258301709778607,
+                      "latency_ms": 0.5340419884305447,
                       "response_ref": "APP-OLD-ROOF:property"
                     },
                     {
                       "source": "flood",
                       "status": "OK",
-                      "latency_ms": 0.19579101353883743,
+                      "latency_ms": 0.46254199696704745,
                       "response_ref": "APP-OLD-ROOF:flood"
                     },
                     {
                       "source": "wildfire",
                       "status": "OK",
-                      "latency_ms": 0.193290994502604,
+                      "latency_ms": 0.7534169999416918,
                       "response_ref": "APP-OLD-ROOF:wildfire"
                     },
                     {
                       "source": "ppc",
                       "status": "OK",
-                      "latency_ms": 0.1854579895734787,
+                      "latency_ms": 0.36779200308956206,
                       "response_ref": "APP-OLD-ROOF:ppc"
                     },
                     {
                       "source": "wind_hail",
                       "status": "OK",
-                      "latency_ms": 0.1776670105755329,
+                      "latency_ms": 0.31495801522396505,
                       "response_ref": "APP-OLD-ROOF:wind_hail"
                     },
                     {
                       "source": "insurance_score",
                       "status": "OK",
-                      "latency_ms": 0.17587500042282045,
+                      "latency_ms": 0.2672910050023347,
                       "response_ref": "APP-OLD-ROOF:insurance_score"
                     }
                   ],
@@ -519,13 +519,12 @@ Trace for case 63d4c0ac-dc01-46dd-80d4-3506b615a6cb
      output:  {
                 "outcome": "REFER_HUMAN",
                 "reasons": [
-                  "roof_age accounts for 160 of the 190 risk points; the asphalt shingle roof is at or past its typical service life",
-                  "Intake WARNING: the stated roof_age_years is 24, but the notes say 'original roof' on a home built in 1992 (about 33 years), so the true age is unverified",
-                  "Roof condition is supported only by the owner saying there are no leaks; there is no inspection or condition report",
-                  "All other factors are favorable: 0 points for flood, wildfire, wind/hail, PPC class, insurance score, prior claims and occupancy",
-                  "year_built (1992) adds 30 points; data is otherwise complete (intake completeness 0.95, no enrichment gaps)"
+                  "Roof age accounts for 160 of the 190 risk points",
+                  "The 'Original roof' note and the 1992 build year suggest a roof of about 33 years, which conflicts with the structured value of 24",
+                  "Asphalt shingle roof is at or past the end of its typical service life, and its condition has not been checked",
+                  "All other factors are favorable: low flood, wildfire and wind/hail exposure, good fire protection, Excellent insurance score, no prior or undisclosed claims, owner-occupied"
                 ],
-                "rationale": "The overall score is LOW (190), but 160 of those points come from an asphalt shingle roof that is at or past its expected service life. The roof's age is also unresolved: the structured value is 24 years, but the notes say 'original roof' on a 1992 home, which would make it about 33 years old. Because the one factor driving the risk can't be confirmed, an underwriter should check the roof's age and condition before the policy is bound.",
+                "rationale": "The overall score is Low (190), but nearly all of it (160 points) comes from the roof, and the roof's age is in doubt. The notes say 'Original roof' on a home built in 1992, which would make it about 33 years old rather than the stated 24, and the 'no leaks' report comes only from the owner. Because the main risk factor is unverified and may be understated, an underwriter should confirm the roof's age and condition before a decision.",
                 "conditions": [],
                 "guardrail_override": false,
                 "adverse_action_codes": []

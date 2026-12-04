@@ -99,13 +99,16 @@ async function loadSamples() {
   const select = document.getElementById("sample");
   const scenarios = await response.json();
   for (const scenario of scenarios) {
-    const option = el("option", scenario.key.replace(/_/g, " ") + ": " + scenario.description);
+    const name = scenario.key.replace(/_/g, " ");
+    const option = el("option", name.charAt(0).toUpperCase() + name.slice(1));
     option.value = scenario.key;
     select.append(option);
   }
   select.addEventListener("change", () => {
     const chosen = scenarios.find((s) => s.key === select.value);
     base = chosen ? chosen.application : null;
+    if (!chosen) form.reset();
+    document.getElementById("sample-hint").textContent = chosen ? chosen.description : "";
     if (chosen) fillForm(chosen.application);
   });
 }

@@ -16,7 +16,7 @@ type Sleep = Callable[[float], Awaitable[None]]
 @dataclass(frozen=True)
 class RetryPolicy:
     max_attempts: int = 3
-    base_delay_s: float = 1.0
+    base_delay_s: float = 0.5
     sleep: Sleep = asyncio.sleep
 
     def __post_init__(self) -> None:
@@ -29,7 +29,11 @@ class RetryPolicy:
 
     @staticmethod
     def is_retryable(exc: Exception) -> bool:
-        """Timeouts, rate limits, 5xx and malformed model output are worth another attempt."""
+        """Timeouts, rate limits, 5xx and malformed model output are worth another attempt.
+
+        Vendor HTTP errors never reach here: `VendorClients` retries transport errors and 5xx
+        itself and returns FAILED instead of raising, so only model-call errors need a rule.
+        """
         if isinstance(exc, LLMError):
             return exc.retryable
         return isinstance(exc, TimeoutError)

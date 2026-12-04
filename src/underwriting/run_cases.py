@@ -176,12 +176,17 @@ async def run_scenarios(
                     raw = RawApplication.model_validate(scenario.application)
                     case = await repo.create_case(scenario.application_id, raw)
                     done = await run_pipeline(graph, case)
-                    done = await repo.save_case(done)  # the cases row gets the final status
                     outcome = outcome_of(done)
                 except Exception as exc:
                     done, outcome, error = case, "ERROR", _error_text(exc)
+                else:
+                    try:
+                        await repo.save_case(done)  # the cases row gets the final status
+                    except Exception as exc:
+                        # keep what the pipeline produced; the failed save is reported beside it
+                        error = f"save failed: {_error_text(exc)}"
                 expected = "ESCALATED" if escalates else scenario.expected_outcome
-                ok = outcome == expected
+                ok = outcome == expected and error is None
                 all_match &= ok
                 if done is None:  # failed before a case existed: nothing to trace
                     print(f"ERR  {scenario.key}: {error}")

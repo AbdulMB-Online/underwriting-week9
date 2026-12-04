@@ -228,3 +228,14 @@ def test_predecessor_and_successor_cannot_be_the_same_case() -> None:
     other = uuid4()
     with pytest.raises(ValidationError, match="same case"):
         _case(supersedes_case_id=other, superseded_by_case_id=other, is_current=False)
+
+
+# --- submitted_by (SAN-62) --------------------------------------------------------------
+
+
+def test_a_case_records_who_submitted_it_and_defaults_to_nobody() -> None:
+    assert _case().submitted_by is None
+    owned = _case(submitted_by="applicant")
+
+    assert owned.submitted_by == "applicant"
+    assert CaseState.model_validate(owned.model_dump(mode="json")) == owned

@@ -43,7 +43,7 @@ asyncio_mode = "auto"
 addopts = "-ra --strict-markers"
 markers = [
     "integration: needs Postgres / other services (docker compose)",
-    "live: calls the real LLM (Foundry); run on demand only",
+    "live: calls a real LLM (Foundry or OpenAI); run on demand only",
 ]
 
 [tool.coverage.run]

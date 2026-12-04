@@ -68,3 +68,11 @@ def test_openai_from_settings_builds_client_with_max_tokens() -> None:
     client = OpenAILLMClient.from_settings(settings)
     assert isinstance(client, LLMClient)
     assert client._max_tokens == 321
+
+
+def test_reasoning_effort_setting_defaults_to_unset_and_reaches_the_client() -> None:
+    base = {"openai_api_key": SecretStr("sk"), "fallback_model": "fb-model"}
+    assert Settings(_env_file=None, **base).fallback_reasoning_effort is None  # type: ignore[arg-type]
+    tuned = Settings(_env_file=None, fallback_reasoning_effort="none", **base)  # type: ignore[arg-type]
+    assert tuned.fallback_reasoning_effort == "none"
+    assert OpenAILLMClient.from_settings(tuned)._reasoning_effort == "none"

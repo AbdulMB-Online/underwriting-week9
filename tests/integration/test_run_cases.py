@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mock_vendors.scenarios import load_scenarios
+from mock_vendors.scenarios import Scenario, load_scenarios
 from tests.pipeline_data import ENRICHMENT_OUT, INTAKE_OUT, RECOMMENDATION_OUT, RISK_OUT
 from underwriting.config import Settings
 from underwriting.db.repository import CaseRepository
@@ -43,6 +43,12 @@ async def test_one_failing_scenario_does_not_stop_the_others(
     assert "result:   MISMATCH" in failed
     ran = (tmp_path / "APP-UNDISCLOSED-CLAIM.txt").read_text()
     assert "recommendation_agent" in ran  # the next scenario still ran all four agents
+
+
+def _scripted_scenario() -> list[Scenario]:
+    """undisclosed_claim, expecting the APPROVE that the scripted model returns."""
+    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    return [scenario.model_copy(update={"expected_outcome": "APPROVE"})]
 
 
 async def _no_sleep(_delay: float) -> None:
@@ -146,7 +152,7 @@ async def test_an_application_with_a_case_is_skipped_unless_rerun_is_asked_for(
     test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
 ) -> None:
     llm = FakeLLM([INTAKE_OUT, ENRICHMENT_OUT, RISK_OUT, RECOMMENDATION_OUT])
-    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    [scenario] = _scripted_scenario()
     settings = Settings(database_url=test_db_url)
     repo = CaseRepository(session_factory)
     await run_scenarios([scenario], tmp_path, settings, llm=llm)
@@ -184,7 +190,7 @@ async def test_rerun_creates_a_new_case_that_supersedes_the_old_one(
 async def test_a_current_case_that_never_finished_is_run_again_without_rerun(
     test_db_url: str, session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
 ) -> None:
-    [scenario] = resolve_scenarios(["undisclosed_claim"], load_scenarios())
+    [scenario] = _scripted_scenario()
     repo = CaseRepository(session_factory)
     raw = RawApplication.model_validate(scenario.application)
     stranded = await repo.create_case(scenario.application_id, raw)  # a crashed earlier run

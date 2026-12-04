@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI
 
 from mock_vendors.app import create_app as create_vendor_app
-from underwriting.api.app import create_app as create_api
+from underwriting.api.app import Services, build_app
 from underwriting.config import Settings, export_langsmith_env
 from underwriting.db.checkpointer import open_checkpointer
 from underwriting.db.engine import make_engine, make_session_factory
@@ -27,6 +27,7 @@ def create() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Open the resources for this app's lifetime and hand them to the routes."""
         async with AsyncExitStack() as stack:
             engine = make_engine(settings.database_url)
             stack.push_async_callback(engine.dispose)
@@ -45,7 +46,7 @@ def create() -> FastAPI:
                 tracer=Tracer(sink),
                 checkpointer=saver,
             )
-            app.mount("/", create_api(repo=CaseRepository(sessions), graph=graph, sink=sink))
+            app.state.services = Services(repo=CaseRepository(sessions), graph=graph, sink=sink)
             yield
 
-    return FastAPI(title="Underwriting pipeline", lifespan=lifespan)
+    return build_app(lifespan=lifespan)

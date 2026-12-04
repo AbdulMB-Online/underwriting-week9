@@ -204,7 +204,7 @@ async def test_a_pipeline_crash_escalates_the_new_case_instead_of_stranding_it(
     assert "graph exploded" in body["escalation_reason"]
     assert body["decision"] is None
     saved = await repo.get_current_case(RAW.application_id)
-    assert saved is not None and saved.case_id == body["case_id"]
+    assert saved is not None and str(saved.case_id) == body["case_id"]
     assert saved.status is CaseStatus.ESCALATED
 
 

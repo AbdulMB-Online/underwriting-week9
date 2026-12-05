@@ -15,8 +15,9 @@
     <section class="card">
       <h2>New application</h2>
       <label>Start from a sample
-        <select id="sample"><option value="">Choose a sample (optional)</option></select>
+        <select id="sample" aria-describedby="sample-hint"><option value="">Choose a sample (optional)</option></select>
       </label>
+      <p id="sample-hint" class="hint" aria-live="polite"></p>
       <form id="application-form">
         <div class="grid">
           <label>Application ID<input name="application_id" required></label>
@@ -45,10 +46,10 @@
     </section>
     <section class="card">
       <h2>My applications</h2>
-      <table>
+      <div class="table-scroll"><table>
         <thead><tr><th>Application</th><th>Submitted</th><th>Status</th></tr></thead>
         <tbody id="mine"></tbody>
-      </table>
+      </table></div>
       <p id="mine-empty" class="muted"></p>
     </section>
   </main>

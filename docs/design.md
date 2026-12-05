@@ -1,4 +1,4 @@
-# State and Memory Design (W8 Part 1)
+# State and Memory Design
 
 Status: decided before any orchestration code. Implemented in later tickets ([06] state store, [12]-[14] graph).
 

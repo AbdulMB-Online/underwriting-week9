@@ -1,0 +1,323 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Week 9 lab, stack 1 of 2 (foundation). Everything the risk scoring agent needs that costs
+  nothing while idle: the two IAM roles, S3 bucket, ECR repository, log group, ECS cluster,
+  task definition, and a private network with no route to the internet. The interface
+  endpoints, which bill by the hour, are in endpoints.yaml.
+
+# Stack name: cohort2-team-abdul-underwriting-foundation (stack names reject underscores).
+# Stack tags: Cohort=cohort2, Team=team_abdul, Project=underwriting. CloudFormation copies
+# them onto every resource below.
+# Creating this stack needs the "IAM resources with custom names" acknowledgement.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Names }
+        Parameters: [NamePrefix, BucketNamePrefix]
+      - Label: { default: "Model (from the Bedrock console, Cross-Region inference)" }
+        Parameters: [InferenceProfileArn, DestinationRegions]
+      - Label: { default: Task }
+        Parameters: [ImageTag, InputFileName, LlmMaxTokens]
+      - Label: { default: Network }
+        Parameters: [VpcCidr]
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: cohort2-team_abdul-underwriting
+    AllowedPattern: "^[A-Za-z0-9_-]{1,40}$"
+    Description: Prefix for every named resource except the bucket.
+  BucketNamePrefix:
+    Type: String
+    Default: cohort2-team-abdul-underwriting
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{1,40}$"
+    Description: >-
+      Hyphen form of the prefix (S3 rejects underscores). The bucket is named
+      PREFIX-ACCOUNT_ID; the account ID is added for you.
+  InferenceProfileArn:
+    Type: String
+    AllowedPattern: "^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:[0-9]{12}:inference-profile/[A-Za-z0-9._:-]+$"
+    ConstraintDescription: must be the full ARN of an inference profile, ending in inference-profile/PROFILE_ID
+    Description: >-
+      ARN of the US inference profile us.openai.gpt-6.1-sol in your home region. Its last part
+      (the profile ID) is what the agent sends as the model name.
+  DestinationRegions:
+    Type: CommaDelimitedList
+    Default: us-east-1,us-east-2,us-west-2
+    Description: >-
+      Every region the profile lists as a destination. The default is an example: replace it
+      with the list shown in your console, or the model call is denied when it routes elsewhere.
+  ImageTag:
+    Type: String
+    Default: v1
+    AllowedPattern: "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+    Description: The tag you push to ECR. run-task.sh pushes this same tag.
+  InputFileName:
+    Type: String
+    Default: APP-SEVERE-MULTI-HAZARD.json
+    Description: File the agent reads from risk_inputs/ in the bucket. Upload it after the stack is created.
+  LlmMaxTokens:
+    Type: Number
+    Default: 4096
+    MinValue: 256
+    Description: Output token allowance (UW_LLM_MAX_TOKENS). Raise it if the answer comes back cut off.
+  VpcCidr:
+    Type: String
+    Default: 10.42.0.0/24
+    AllowedPattern: "^(\\d{1,3}\\.){3}\\d{1,3}/(1[6-9]|2[0-8])$"
+    Description: Address range of the VPC and its single private subnet. Nothing routes outside it.
+
+Resources:
+  # --- IAM: read these two roles before creating the stack ------------------------------------
+
+  # What the agent's code runs as. Three permissions, each tied to one thing the agent does.
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${NamePrefix}-task-role
+      Description: Runtime identity of the risk scoring agent (Week 9 lab).
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: risk-agent-least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # One non-streaming model call. The resources are the profile plus the same
+              # model in each region the profile routes to; no other model can be called.
+              # The model ID is written out (not a parameter) because a Join separator
+              # cannot hold one: for another model, change it on the two lines below.
+              - Sid: InvokeOneModel
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Split
+                  - ","
+                  - !Sub
+                    - "${InferenceProfileArn},arn:aws:bedrock:${Regions}::foundation-model/openai.gpt-6.1-sol"
+                    - Regions: !Join
+                        - "::foundation-model/openai.gpt-6.1-sol,arn:aws:bedrock:"
+                        - !Ref DestinationRegions
+              # Reads its input by a known name. No list permission.
+              - Sid: ReadRiskInput
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${Bucket}/risk_inputs/*
+              # Saves its result. Write only: it cannot read back, list, or delete results.
+              - Sid: WriteRiskResult
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${Bucket}/risk_results/*
+
+  # What ECS itself uses to start the container: image pull and log writing only.
+  # The design has no API keys, so there is no secret access.
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${NamePrefix}-exec-role
+      Description: Lets ECS pull the risk agent image and write its logs (Week 9 lab).
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  # --- Storage --------------------------------------------------------------------------------
+
+  # Holds risk_inputs/ and risk_results/. The stack cannot be deleted while it has files in it.
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub ${BucketNamePrefix}-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub ${NamePrefix}-risk-agent
+      EmptyOnDelete: true # the image goes with the stack, so teardown is one action
+      ImageScanningConfiguration: { ScanOnPush: true }
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /ecs/${NamePrefix}-risk-agent
+      RetentionInDays: 7
+
+  # --- Compute (nothing runs until run-task.sh starts a task) ---------------------------------
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub ${NamePrefix}-cluster
+      ClusterSettings:
+        - { Name: containerInsights, Value: disabled }
+
+  # A task, never a service: the container exits after one run.
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub ${NamePrefix}-risk-agent
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "1024"
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: risk-agent
+          Image: !Sub ${Repository.RepositoryUri}:${ImageTag}
+          Essential: true
+          # The Dockerfile is not edited: the start command is overridden here.
+          Command: [python, -m, underwriting.run_risk]
+          Environment:
+            - { Name: UW_LLM_PROVIDER, Value: bedrock }
+            # The profile ID, not the plain model ID.
+            - Name: UW_BEDROCK_MODEL_ID
+              Value: !Select [1, !Split ["inference-profile/", !Ref InferenceProfileArn]]
+            - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
+            - Name: UW_RISK_INPUT_URI
+              Value: !Sub s3://${Bucket}/risk_inputs/${InputFileName}
+            - Name: UW_RISK_OUTPUT_URI
+              Value: !Sub s3://${Bucket}/risk_results/
+            - { Name: UW_LLM_MAX_TOKENS, Value: !Ref LlmMaxTokens }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref "AWS::Region"
+              awslogs-stream-prefix: risk
+
+  # --- Network: private, with no route to the internet ----------------------------------------
+  # No internet gateway and no NAT gateway. AWS services are reached through VPC endpoints.
+
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-vpc" }
+
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref VpcCidr
+      AvailabilityZone: !Select [0, !GetAZs ""] # one AZ: interface endpoints bill per AZ
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-private-subnet" }
+
+  # Only two routes ever exist here: the local one and the S3 gateway endpoint's.
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-private-rt" }
+
+  PrivateSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet
+      RouteTableId: !Ref PrivateRouteTable
+
+  # No inbound rules. Outbound HTTPS only.
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub ${NamePrefix}-task-sg
+      GroupDescription: Risk agent task. No inbound, outbound HTTPS only.
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS to the VPC endpoints. There is no route beyond them.
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-task-sg" }
+
+  # Used by the interface endpoints in the endpoints stack.
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub ${NamePrefix}-endpoint-sg
+      GroupDescription: Interface endpoints. HTTPS from the risk agent task only.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId: !Ref TaskSecurityGroup
+          Description: HTTPS from the task security group only.
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-endpoint-sg" }
+
+  # Gateway endpoints are free, so this one lives here: image layers, the input, the result.
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Gateway
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcId: !Ref Vpc
+      RouteTableIds: [!Ref PrivateRouteTable]
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-s3" }
+
+Outputs:
+  # Exported for endpoints.yaml. While that stack exists, this one cannot be deleted.
+  VpcId:
+    Value: !Ref Vpc
+    Export: { Name: !Sub "${AWS::StackName}-VpcId" }
+  PrivateSubnetId:
+    Value: !Ref PrivateSubnet
+    Export: { Name: !Sub "${AWS::StackName}-PrivateSubnetId" }
+  EndpointSecurityGroupId:
+    Value: !Ref EndpointSecurityGroup
+    Export: { Name: !Sub "${AWS::StackName}-EndpointSecurityGroupId" }
+  # Read by run-task.sh.
+  TaskSecurityGroupId:
+    Value: !Ref TaskSecurityGroup
+  ClusterName:
+    Value: !Ref Cluster
+  TaskDefinitionFamily:
+    Value: !Sub ${NamePrefix}-risk-agent
+  ImageUri:
+    Description: Push the image to exactly this name and tag.
+    Value: !Sub ${Repository.RepositoryUri}:${ImageTag}
+  LogGroupName:
+    Value: !Ref LogGroup
+  BucketName:
+    Value: !Ref Bucket
+  InputUri:
+    Description: Upload the input file here before running the task.
+    Value: !Sub s3://${Bucket}/risk_inputs/${InputFileName}
+  ResultsUri:
+    Value: !Sub s3://${Bucket}/risk_results/
+  TaskRoleArn:
+    Value: !GetAtt TaskRole.Arn
+  ExecutionRoleArn:
+    Value: !GetAtt ExecutionRole.Arn

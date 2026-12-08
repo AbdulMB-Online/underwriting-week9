@@ -16,3 +16,6 @@ docs/submission/W8_submission.pdf
 w8_fnal_report.docx
 w8_fnal_report.pdf
 ~$*
+
+# Week 9 lab: local result files from run_risk (may name the S3 bucket and account ID)
+risk_results/

@@ -1,0 +1,123 @@
+{
+  "application": {
+    "coverage": {
+      "deductible": 1000,
+      "dwelling_limit": 310000,
+      "wind_hail_deductible_pct": 1.0
+    },
+    "property": {
+      "address": {
+        "city": "Paradise",
+        "state": "CA",
+        "street": "88 Timber Hollow Rd",
+        "zip_code": "95969"
+      },
+      "occupancy": "OWNER_OCCUPIED",
+      "year_built": 1955,
+      "square_feet": 1850,
+      "roof_material": "wood shake",
+      "roof_age_years": 24,
+      "construction_type": "frame"
+    },
+    "applicant": {
+      "email": "casey.morgan@example.com",
+      "full_name": "Casey Morgan",
+      "date_of_birth": "1968-09-03"
+    },
+    "application_id": "APP-SEVERE-MULTI-HAZARD",
+    "prior_insurance": {
+      "carrier": "Northfield Mutual",
+      "lapse_days": 0
+    },
+    "self_disclosed_claims": [
+      {
+        "year": 2021,
+        "peril": "WATER",
+        "amount": 18500
+      },
+      {
+        "year": 2023,
+        "peril": "WIND",
+        "amount": 22000
+      },
+      {
+        "year": 2024,
+        "peril": "FIRE",
+        "amount": 41000
+      }
+    ]
+  },
+  "enrichment": {
+    "data_gaps": [],
+    "ppc_class": 9,
+    "flood_zone": "X",
+    "provenance": [
+      {
+        "source": "clue",
+        "status": "OK",
+        "latency_ms": 0.6678340141661465,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:clue"
+      },
+      {
+        "source": "property",
+        "status": "OK",
+        "latency_ms": 0.28170799487270415,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:property"
+      },
+      {
+        "source": "flood",
+        "status": "OK",
+        "latency_ms": 0.23587499163113534,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:flood"
+      },
+      {
+        "source": "wildfire",
+        "status": "OK",
+        "latency_ms": 0.2646660141181201,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:wildfire"
+      },
+      {
+        "source": "ppc",
+        "status": "OK",
+        "latency_ms": 0.21779199596494436,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:ppc"
+      },
+      {
+        "source": "wind_hail",
+        "status": "OK",
+        "latency_ms": 0.3781669947784394,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:wind_hail"
+      },
+      {
+        "source": "insurance_score",
+        "status": "OK",
+        "latency_ms": 0.3095419961027801,
+        "response_ref": "APP-SEVERE-MULTI-HAZARD:insurance_score"
+      }
+    ],
+    "discrepancies": [],
+    "vendor_claims": [
+      {
+        "year": 2021,
+        "peril": "WATER",
+        "amount": 18500
+      },
+      {
+        "year": 2023,
+        "peril": "WIND",
+        "amount": 22000
+      },
+      {
+        "year": 2024,
+        "peril": "FIRE",
+        "amount": 41000
+      }
+    ],
+    "wildfire_score": 91,
+    "wind_hail_score": 20,
+    "replacement_cost": 330000,
+    "wind_hail_coastal": false,
+    "insurance_score_band": "POOR",
+    "vendor_roof_age_years": 24
+  }
+}

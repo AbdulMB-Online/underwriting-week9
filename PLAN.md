@@ -3,7 +3,7 @@
 Linear project: https://linear.app/sanket13/project/multi-agent-underwriting-pipeline-93f44a6a990c (tickets numbered [01]-[19], SAN-42..SAN-60, plus the extra tickets [20], SAN-61 and [21], SAN-62)
 
 ## Context
-Lab W8 (see `W8_project_requirement.pdf`) asks for a four-agent underwriting pipeline (intake -> enrichment -> risk scoring -> recommendation) with state management, tracing (agent, input, output, duration, tokens), cost/latency analysis, a simulated failure handled by retry-then-escalate, and a passing CI run. Domain: **homeowner's insurance (HO-3)**. Scope: 2 days, synthetic data that mirrors real vendor shapes. Build via TDD, Dockerized from commit 1, CI on GitHub Actions, LLM = `claude-opus-5-5-fast` on Azure AI Foundry.
+Lab W8 (the project requirement brief, not kept in this repo) asks for a four-agent underwriting pipeline (intake -> enrichment -> risk scoring -> recommendation) with state management, tracing (agent, input, output, duration, tokens), cost/latency analysis, a simulated failure handled by retry-then-escalate, and a passing CI run. Domain: **homeowner's insurance (HO-3)**. Scope: 2 days, synthetic data that mirrors real vendor shapes. Build via TDD, Dockerized from commit 1, CI on GitHub Actions, LLM = `claude-opus-5-5-fast` on Azure AI Foundry.
 
 **Grader has confirmed frameworks such as LangGraph and LangSmith are allowed**, so the plan uses both.
 

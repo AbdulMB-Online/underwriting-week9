@@ -10,6 +10,8 @@ htmlcov/
 .env
 .claude/settings.local.json
 
+# Lab brief: kept locally, not in the repo
+W8_project_requirement.pdf
 # Final submission PDF: committed manually at the very end
 docs/submission/W8_submission.pdf
 # Working report files (Word source + exported PDF) and Word lock files

@@ -10,9 +10,14 @@ htmlcov/
 .env
 .claude/settings.local.json
 
+# Lab brief: kept locally, not in the repo
+W8_project_requirement.pdf
 # Final submission PDF: committed manually at the very end
 docs/submission/W8_submission.pdf
 # Working report files (Word source + exported PDF) and Word lock files
 w8_fnal_report.docx
 w8_fnal_report.pdf
 ~$*
+
+# Week 9 lab: local result files from run_risk (may name the S3 bucket and account ID)
+risk_results/

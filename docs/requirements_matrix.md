@@ -1,6 +1,6 @@
 # Requirements matrix (W8 lab)
 
-Maps every item of `W8_project_requirement.pdf` to the Linear ticket that delivered it, the test or check that proves it, and the artifact a reviewer can open. The file is itself checked by `tests/unit/test_requirements_matrix.py`: row counts, rubric points, and that every path in backticks exists.
+Maps every item of the W8 project requirement brief (the lab PDF, not kept in this repo) to the Linear ticket that delivered it, the test or check that proves it, and the artifact a reviewer can open. The file is itself checked by `tests/unit/test_requirements_matrix.py`: row counts, rubric points, and that every path in backticks exists.
 
 ## Parts 1-6
 

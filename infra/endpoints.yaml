@@ -1,0 +1,97 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Week 9 lab, stack 2 of 2 (endpoints). The four interface endpoints the private subnet needs
+  to pull the image, write logs and call the model. This is the only part that bills by the
+  hour (about $0.01 per endpoint): create it right before the run and delete it right after.
+
+# Stack name: cohort2-team-abdul-underwriting-endpoints (stack names reject underscores).
+# Stack tags: Cohort=cohort2, Team=team_abdul, Project=underwriting.
+# Billing starts at CREATE_COMPLETE and stops at DELETE_COMPLETE.
+
+Parameters:
+  FoundationStackName:
+    Type: String
+    Default: cohort2-team-abdul-underwriting-foundation
+    Description: The foundation stack whose VPC, subnet and endpoint security group are used.
+  NamePrefix:
+    Type: String
+    Default: cohort2-team_abdul-underwriting
+    AllowedPattern: "^[A-Za-z0-9_-]{1,40}$"
+    Description: Prefix for the Name tag of each endpoint (endpoints have no real name).
+
+Resources:
+  # Image pull: authentication.
+  EcrApiEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.api
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStackName}-VpcId"
+      SubnetIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-PrivateSubnetId"
+      SecurityGroupIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-EndpointSecurityGroupId"
+      PrivateDnsEnabled: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-ecr-api" }
+
+  # Image pull: registry. The layers themselves come through the S3 gateway endpoint.
+  EcrDkrEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.dkr
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStackName}-VpcId"
+      SubnetIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-PrivateSubnetId"
+      SecurityGroupIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-EndpointSecurityGroupId"
+      PrivateDnsEnabled: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-ecr-dkr" }
+
+  # CloudWatch Logs, where the summary line lands.
+  LogsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.logs
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStackName}-VpcId"
+      SubnetIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-PrivateSubnetId"
+      SecurityGroupIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-EndpointSecurityGroupId"
+      PrivateDnsEnabled: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-logs" }
+
+  # Model calls. One endpoint in the home region is enough: routing to the profile's other
+  # US regions happens on the AWS side. It is bedrock-runtime, not bedrock-mantle, because
+  # the runner sets endpoint="runtime".
+  BedrockRuntimeEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.bedrock-runtime
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStackName}-VpcId"
+      SubnetIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-PrivateSubnetId"
+      SecurityGroupIds:
+        - Fn::ImportValue: !Sub "${FoundationStackName}-EndpointSecurityGroupId"
+      PrivateDnsEnabled: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-bedrock-runtime" }
+
+Outputs:
+  EndpointIds:
+    Description: The four billable endpoints. None should remain after this stack is deleted.
+    Value: !Join
+      - ","
+      - - !Ref EcrApiEndpoint
+        - !Ref EcrDkrEndpoint
+        - !Ref LogsEndpoint
+        - !Ref BedrockRuntimeEndpoint

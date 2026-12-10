@@ -28,10 +28,13 @@ from underwriting import storage
 from underwriting.agents.risk import risk_scoring_agent
 from underwriting.config import Settings
 from underwriting.llm import (
+    FallbackLLMClient,
+    FoundryLLMClient,
     LLMClient,
     LLMError,
     LLMTruncatedError,
     OpenAILLMClient,
+    OutageLLM,
     StructuredResult,
     TextResult,
     TokenUsage,
@@ -66,6 +69,14 @@ class RiskRunSettings(Settings):
     bedrock_model_id: str | None = None
     ollama_base_url: str = "http://localhost:11434/v1"
     ollama_model: str | None = None
+    # Fallback when the primary model is unavailable. On AWS it is an external provider, reached
+    # through a NAT gateway, configured with the pipeline's existing fallback settings
+    # (UW_OPENAI_API_KEY and UW_FALLBACK_MODEL, or UW_FOUNDRY_*). On-prem it is a second local
+    # model: an on-prem run never calls an external provider.
+    fallback_provider: str | None = None  # "openai" or "foundry"
+    ollama_fallback_model: str | None = None
+    # Demo only: treat the primary model as down so the fallback answers.
+    simulate_primary_down: bool = False
     risk_input_uri: str | None = None
     risk_output_uri: str | None = None
     # No UW_ prefix: these are the standard AWS names, which ECS also sets inside the task.
@@ -87,6 +98,7 @@ class RiskRunResult(Contract):
     application_id: str
     provider: str
     model: str
+    fallback: bool = False  # True when the fallback model answered, not the primary
     input_uri: str
     started_at: datetime
     duration_ms: int
@@ -103,11 +115,12 @@ class _MeteredLLM:
         self._inner = inner
         self.usage = TokenUsage()
         self.model = ""
+        self.fallback = False
 
     async def complete(self, *, system: str, prompt: str) -> TextResult:
         result = await self._inner.complete(system=system, prompt=prompt)
         self.usage += result.usage
-        self.model = result.model
+        self.model, self.fallback = result.model, result.fallback
         return result
 
     async def structured[T: BaseModel](
@@ -117,7 +130,7 @@ class _MeteredLLM:
             system=system, prompt=prompt, output_model=output_model
         )
         self.usage += result.usage
-        self.model = result.model
+        self.model, self.fallback = result.model, result.fallback
         return result
 
 
@@ -201,9 +214,55 @@ def _provider(settings: RiskRunSettings) -> str:
     return settings.llm_provider
 
 
+EXTERNAL_FALLBACKS = ("openai", "foundry")
+
+
+def _external_fallback(settings: RiskRunSettings) -> LLMClient | None:
+    """The backup LLM for the AWS run: a provider outside AWS, or None when not configured.
+
+    It is outside AWS on purpose. A second Bedrock model would fail together with Bedrock; an
+    external provider does not. The task reaches it through a NAT gateway, and its API key
+    comes from the environment (Secrets Manager on ECS).
+    """
+    name = settings.fallback_provider
+    if not name:
+        return None
+    if name == "openai":
+        if settings.openai_api_key is None or not settings.fallback_model:
+            raise ConfigError(
+                "UW_FALLBACK_PROVIDER=openai needs UW_OPENAI_API_KEY and UW_FALLBACK_MODEL"
+            )
+        # Same adapter as the primary: the schema goes as a response_format, which also works
+        # for models that reject function tools on the chat completions route.
+        connection = SchemaAsResponseFormat(
+            openai.AsyncOpenAI(
+                api_key=settings.openai_api_key.get_secret_value(),
+                timeout=settings.llm_timeout_seconds,
+                max_retries=0,
+            )
+        )
+        return OpenAILLMClient(
+            client=connection, model=settings.fallback_model, max_tokens=settings.llm_max_tokens
+        )
+    if name == "foundry":
+        try:
+            return FoundryLLMClient.from_settings(settings)
+        except LLMError as exc:
+            raise ConfigError(f"UW_FALLBACK_PROVIDER=foundry: {exc}") from exc
+    raise ConfigError(
+        f"UW_FALLBACK_PROVIDER must be one of {', '.join(EXTERNAL_FALLBACKS)}; got {name!r}"
+    )
+
+
 def build_llm(settings: RiskRunSettings) -> LLMClient:
-    """The repo's `OpenAILLMClient`, connected to Bedrock (AWS) or to Ollama (on-prem)."""
+    """The repo's `OpenAILLMClient`, connected to Bedrock (AWS) or to Ollama (on-prem).
+
+    With a fallback configured, the pipeline's existing `FallbackLLMClient` wraps the two: when
+    the primary model times out, is throttled or is unreachable, the same call goes to the
+    fallback. On AWS the fallback is an external provider; on-prem it is a second local model.
+    """
     client: Any
+    secondary: LLMClient | None
     if _provider(settings) == "bedrock":
         model = settings.bedrock_model_id
         if not model:
@@ -221,6 +280,7 @@ def build_llm(settings: RiskRunSettings) -> LLMClient:
             )
         except openai.OpenAIError as exc:
             raise ConfigError(f"cannot set up the Bedrock connection: {exc}") from exc
+        secondary = _external_fallback(settings)
     else:
         model = settings.ollama_model
         if not model:
@@ -234,7 +294,27 @@ def build_llm(settings: RiskRunSettings) -> LLMClient:
                 max_retries=0,
             )
         )
-    return OpenAILLMClient(client=client, model=model, max_tokens=settings.llm_max_tokens)
+        # A second model on the same local server. UW_FALLBACK_PROVIDER is ignored here, so an
+        # on-prem run can never send data to an external provider.
+        secondary = (
+            OpenAILLMClient(
+                client=client,
+                model=settings.ollama_fallback_model,
+                max_tokens=settings.llm_max_tokens,
+            )
+            if settings.ollama_fallback_model
+            else None
+        )
+    primary: LLMClient = OpenAILLMClient(
+        client=client, model=model, max_tokens=settings.llm_max_tokens
+    )
+    if settings.simulate_primary_down:
+        if secondary is None:
+            raise ConfigError("UW_SIMULATE_PRIMARY_DOWN needs a fallback to be configured")
+        primary = OutageLLM()
+    if secondary is None:
+        return primary
+    return FallbackLLMClient(primary, secondary)
 
 
 def result_file_name(application_id: str, provider: str, started_at: datetime) -> str:
@@ -280,6 +360,7 @@ async def run_risk(
         application_id=application.application_id,
         provider=provider,
         model=meter.model,
+        fallback=meter.fallback,
         input_uri=input_uri,
         started_at=started_at,
         duration_ms=duration_ms,
@@ -303,7 +384,8 @@ def summary_line(result: RiskRunResult, location: str) -> str:
         f"score={result.assessment.score} tier={result.assessment.tier.value} "
         f"adjustment={adjustment.points if adjustment else 0:+d} "
         f"tokens_in={result.usage.input_tokens} tokens_out={result.usage.output_tokens} "
-        f"duration_ms={result.duration_ms} result={location}"
+        f"duration_ms={result.duration_ms} fallback={str(result.fallback).lower()} "
+        f"result={location}"
     )
 
 

@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Week 9 lab, optional stack (NAT). Gives the private subnet an outbound-only path to the
+  internet so the risk agent can reach its backup LLM at an external provider when Bedrock
+  is unavailable. Creates a public subnet, an internet gateway, a NAT gateway with an
+  Elastic IP, and a default route from the private route table to the NAT gateway.
+
+# Stack name: cohort2-team-abdul-underwriting-nat (stack names reject underscores).
+# Stack tags: Cohort=cohort2, Team=team_abdul, Project=underwriting.
+#
+# This stack bills by the hour (NAT gateway, about $0.045 per hour plus $0.045 per GB) from
+# CREATE_COMPLETE to DELETE_COMPLETE. Create it right before a fallback test and delete it
+# right after. Deleting it removes the default route as well, which closes the network again.
+#
+# It works with a VPC built by hand or by foundation.yaml: the VPC and the private subnet's
+# route table are passed in as parameters. Nothing inbound is opened: a NAT gateway only
+# carries connections that start inside the VPC.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The VPC that holds the private subnet the task runs in.
+  PrivateRouteTableId:
+    Type: String
+    AllowedPattern: "^rtb-[0-9a-f]{8,17}$"
+    ConstraintDescription: must be a route table ID such as rtb-0123456789abcdef0
+    Description: >-
+      The route table of the private subnet. This stack adds one route to it
+      (0.0.0.0/0 to the NAT gateway) and removes that route when the stack is deleted.
+  PublicSubnetCidr:
+    Type: String
+    Default: 10.0.0.0/24
+    AllowedPattern: "^(\\d{1,3}\\.){3}\\d{1,3}/(1[6-9]|2[0-8])$"
+    Description: An unused range inside the VPC for the public subnet that holds the NAT gateway.
+  AvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Description: Use the private subnet's zone, so traffic to the NAT gateway does not cross zones.
+  NamePrefix:
+    Type: String
+    Default: cohort2-team_abdul-underwriting
+    AllowedPattern: "^[A-Za-z0-9_-]{1,40}$"
+    Description: Prefix for the Name tag of each resource.
+
+Resources:
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-igw" }
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VpcId
+      InternetGatewayId: !Ref InternetGateway
+
+  # Holds only the NAT gateway. The task stays in the private subnet with no public IP.
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      CidrBlock: !Ref PublicSubnetCidr
+      AvailabilityZone: !Ref AvailabilityZone
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-public-subnet" }
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcId
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-public-rt" }
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
+  # The fixed public address all outbound traffic leaves from. A provider that supports an
+  # IP allow list can be restricted to this address.
+  NatElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-nat-eip" }
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    DependsOn: PublicDefaultRoute
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      AllocationId: !GetAtt NatElasticIp.AllocationId
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-nat" }
+
+  # The only change to the private side: traffic that matches no VPC endpoint goes out
+  # through the NAT gateway. S3 still uses its gateway endpoint (a more specific route), and
+  # ECR, CloudWatch Logs and Bedrock still resolve to their interface endpoints.
+  PrivateDefaultRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTableId
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+Outputs:
+  NatGatewayId:
+    Value: !Ref NatGateway
+  NatPublicIp:
+    Description: The address the backup provider sees. Use it for an IP allow list if the provider has one.
+    Value: !Ref NatElasticIp
+  PublicSubnetId:
+    Value: !Ref PublicSubnet

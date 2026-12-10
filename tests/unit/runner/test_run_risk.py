@@ -16,9 +16,13 @@ from underwriting import run_risk as runner
 from underwriting import storage
 from underwriting.llm import (
     FakeLLM,
+    FallbackLLMClient,
+    FoundryLLMClient,
     LLMSchemaError,
+    LLMTimeoutError,
     LLMTruncatedError,
     OpenAILLMClient,
+    OutageLLM,
     TokenUsage,
 )
 from underwriting.models.risk import RiskExplanation, RiskTier
@@ -327,6 +331,169 @@ def test_region_comes_from_the_standard_aws_variables(monkeypatch: pytest.Monkey
     assert RiskRunSettings(_env_file=None).aws_region == "us-east-2"
     monkeypatch.setenv("AWS_REGION", "us-west-2")
     assert RiskRunSettings(_env_file=None).aws_region == "us-west-2"
+
+
+# --- the fallback model ------------------------------------------------------------------------
+
+
+def test_on_prem_the_fallback_is_a_second_local_model_on_the_same_server(tmp_path: Path) -> None:
+    llm = build_llm(
+        _settings(tmp_path, ollama_model="qwen3:8b", ollama_fallback_model="gpt-oss:20b")
+    )
+
+    assert isinstance(llm, FallbackLLMClient)
+    first, second = llm._primary, llm._secondary
+    assert isinstance(first, OpenAILLMClient) and isinstance(second, OpenAILLMClient)
+    assert (first._model, second._model) == ("qwen3:8b", "gpt-oss:20b")
+    assert first._client is second._client  # same local server
+
+
+def test_on_prem_an_external_fallback_is_never_used(tmp_path: Path) -> None:
+    settings = _settings(
+        tmp_path, fallback_provider="openai", openai_api_key="sk-test", fallback_model="gpt-x"
+    )
+
+    assert isinstance(build_llm(settings), OpenAILLMClient)  # not wrapped: nothing external
+
+
+BEDROCK = {
+    "llm_provider": "bedrock",
+    "aws_region": "us-east-2",
+    "bedrock_model_id": "us.openai.gpt-6.1-sol",
+}
+
+
+def test_on_aws_the_fallback_is_openai_outside_aws_with_the_same_adapter(tmp_path: Path) -> None:
+    settings = _settings(
+        tmp_path,
+        **BEDROCK,
+        fallback_provider="openai",
+        openai_api_key="sk-test",
+        fallback_model="gpt-backup",
+        llm_max_tokens=8000,
+    )
+
+    llm = build_llm(settings)
+
+    assert isinstance(llm, FallbackLLMClient)
+    first, second = llm._primary, llm._secondary
+    assert isinstance(first, OpenAILLMClient) and isinstance(second, OpenAILLMClient)
+    assert first._model == "us.openai.gpt-6.1-sol"
+    assert first._client.wrapped.base_url.host == "bedrock-runtime.us-east-2.amazonaws.com"
+    assert (second._model, second._max_tokens) == ("gpt-backup", 8000)
+    assert isinstance(second._client, SchemaAsResponseFormat)
+    assert second._client.wrapped.base_url.host == "api.openai.com"  # outside AWS: needs the NAT
+    assert second._client.wrapped.api_key == "sk-test"
+    assert second._client.wrapped.max_retries == 0
+    assert "sk-test" not in repr(settings)
+
+
+def test_on_aws_the_fallback_can_be_foundry(tmp_path: Path) -> None:
+    settings = _settings(
+        tmp_path,
+        **BEDROCK,
+        fallback_provider="foundry",
+        foundry_endpoint="https://example.services.ai.azure.com/anthropic",
+        foundry_api_key="foundry-key",
+    )
+
+    llm = build_llm(settings)
+
+    assert isinstance(llm, FallbackLLMClient)
+    assert isinstance(llm._secondary, FoundryLLMClient)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"fallback_provider": "openai"}, "UW_OPENAI_API_KEY and UW_FALLBACK_MODEL"),
+        ({"fallback_provider": "openai", "openai_api_key": "sk-test"}, "UW_FALLBACK_MODEL"),
+        ({"fallback_provider": "foundry"}, "UW_FOUNDRY_ENDPOINT and UW_FOUNDRY_API_KEY"),
+        ({"fallback_provider": "bedrock"}, "UW_FALLBACK_PROVIDER must be one of openai, foundry"),
+    ],
+)
+def test_a_half_configured_external_fallback_is_an_error_not_a_silent_skip(
+    tmp_path: Path, overrides: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        build_llm(_settings(tmp_path, **BEDROCK, **overrides))
+
+
+def test_without_a_fallback_model_the_client_is_not_wrapped(tmp_path: Path) -> None:
+    assert isinstance(build_llm(_settings(tmp_path)), OpenAILLMClient)
+
+
+async def test_when_the_primary_is_unavailable_the_fallback_answers_and_is_recorded(
+    tmp_path: Path,
+) -> None:
+    primary = FakeLLM([LLMTimeoutError("primary timed out")], model="primary-model")
+    secondary = FakeLLM(
+        [EXPLANATION], usage=TokenUsage(input_tokens=500, output_tokens=700), model="backup-model"
+    )
+
+    result, location = await run_risk(
+        _settings(tmp_path), llm=FallbackLLMClient(primary, secondary)
+    )
+
+    assert (result.fallback, result.model) == (True, "backup-model")
+    assert (result.base_score, result.assessment.tier) == (920, RiskTier.SEVERE)
+    assert result.usage == TokenUsage(input_tokens=500, output_tokens=700)
+    assert json.loads(Path(location).read_text())["fallback"] is True
+    line = summary_line(result, location)
+    assert "model=backup-model" in line and "fallback=true" in line
+
+
+async def test_a_normal_run_records_that_the_primary_answered(tmp_path: Path) -> None:
+    primary, secondary = _fake(), FakeLLM([], model="backup-model")
+
+    result, location = await run_risk(
+        _settings(tmp_path), llm=FallbackLLMClient(primary, secondary)
+    )
+
+    assert (result.fallback, result.model) == (False, "fake-model")
+    assert secondary.calls == []
+    assert "fallback=false" in summary_line(result, location)
+
+
+async def test_an_unusable_primary_answer_does_not_fail_over(tmp_path: Path) -> None:
+    # The fallback is for an unavailable model. A bad answer means the model is up.
+    primary = FakeLLM([LLMSchemaError("model answered in prose")])
+    secondary = FakeLLM([EXPLANATION], model="backup-model")
+
+    with pytest.raises(LLMSchemaError):
+        await run_risk(_settings(tmp_path), llm=FallbackLLMClient(primary, secondary))
+
+    assert secondary.calls == []
+
+
+def test_simulating_an_outage_puts_a_down_primary_in_front_of_the_fallback(
+    tmp_path: Path,
+) -> None:
+    llm = build_llm(
+        _settings(tmp_path, ollama_fallback_model="gpt-oss:20b", simulate_primary_down=True)
+    )
+
+    assert isinstance(llm, FallbackLLMClient)
+    assert isinstance(llm._primary, OutageLLM)
+    assert isinstance(llm._secondary, OpenAILLMClient)
+    assert llm._secondary._model == "gpt-oss:20b"
+
+
+def test_simulating_an_outage_without_a_fallback_model_is_a_config_error(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="UW_SIMULATE_PRIMARY_DOWN needs a fallback"):
+        build_llm(_settings(tmp_path, simulate_primary_down=True))
+
+
+def test_fallback_settings_are_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UW_FALLBACK_PROVIDER", "openai")
+    monkeypatch.setenv("UW_OLLAMA_FALLBACK_MODEL", "gpt-oss:20b")
+    monkeypatch.setenv("UW_SIMULATE_PRIMARY_DOWN", "true")
+
+    settings = RiskRunSettings(_env_file=None)
+
+    assert settings.fallback_provider == "openai"
+    assert settings.ollama_fallback_model == "gpt-oss:20b"
+    assert settings.simulate_primary_down is True
 
 
 # --- Bedrock: the schema goes as a response format, not as a function tool ---------------------

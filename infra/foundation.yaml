@@ -298,6 +298,9 @@ Outputs:
   EndpointSecurityGroupId:
     Value: !Ref EndpointSecurityGroup
     Export: { Name: !Sub "${AWS::StackName}-EndpointSecurityGroupId" }
+  PrivateRouteTableId:
+    Description: Pass to nat.yaml when the backup LLM path is needed.
+    Value: !Ref PrivateRouteTable
   # Read by run-task.sh.
   TaskSecurityGroupId:
     Value: !Ref TaskSecurityGroup

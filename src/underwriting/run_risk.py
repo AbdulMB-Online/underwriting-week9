@@ -144,14 +144,19 @@ def strict_schema(node: Any) -> Any:
 
 
 class SchemaAsResponseFormat:
-    """Stands between the existing `OpenAILLMClient` and the Bedrock connection.
+    """Stands between the existing `OpenAILLMClient` and the model connection, on both paths.
 
-    The client asks for its structured answer as one function tool. On Bedrock's chat
-    completions route GPT-6.1 Sol always reasons, and with reasoning on it rejects function
-    tools (HTTP 400). It does accept the same schema as a `response_format`, on the same route,
-    endpoint and IAM permission. So the tool is turned into a `response_format`; the model
-    answers with the JSON as text, which the client already parses. Calls without a tool pass
-    through untouched. Ollama does not need this: it takes the tool as sent.
+    The client asks for its structured answer as one function tool. This adapter sends the same
+    schema as a `response_format` instead, and the model answers with the JSON as text, which the
+    client already parses. Calls without a tool pass through untouched.
+
+    Bedrock: on the chat completions route GPT-6.1 Sol always reasons, and with reasoning on it
+    rejects function tools (HTTP 400). It does accept the same schema as a `response_format`, on
+    the same route, endpoint and IAM permission.
+
+    Ollama: local models take the tool but fill it in the wrong shape (they do not follow the
+    schema's `$ref` to a nested object). As a `response_format`, Ollama enforces the schema during
+    generation, so the answer always has the right shape.
     """
 
     _TOOL_INSTRUCTION = re.compile(r"Respond only by calling the `\w+` tool\.")
@@ -221,11 +226,13 @@ def build_llm(settings: RiskRunSettings) -> LLMClient:
         if not model:
             raise ConfigError("UW_OLLAMA_MODEL must be set (a local model with tool calling)")
         # Ollama ignores the key, but the SDK will not start without one.
-        client = openai.AsyncOpenAI(
-            base_url=settings.ollama_base_url,
-            api_key="ollama",
-            timeout=settings.llm_timeout_seconds,
-            max_retries=0,
+        client = SchemaAsResponseFormat(
+            openai.AsyncOpenAI(
+                base_url=settings.ollama_base_url,
+                api_key="ollama",
+                timeout=settings.llm_timeout_seconds,
+                max_retries=0,
+            )
         )
     return OpenAILLMClient(client=client, model=model, max_tokens=settings.llm_max_tokens)
 

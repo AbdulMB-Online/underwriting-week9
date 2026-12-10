@@ -300,9 +300,9 @@ def test_ollama_uses_the_same_client_class_pointed_at_the_local_address(tmp_path
     llm = build_llm(_settings(tmp_path, ollama_model="qwen3:8b"))
 
     assert isinstance(llm, OpenAILLMClient)
-    # Ollama takes the function tool as the client sends it: no adapter in between.
-    assert not isinstance(llm._client, SchemaAsResponseFormat)
-    assert str(llm._client.base_url) == "http://localhost:11434/v1/"
+    # Local models fill the tool in the wrong shape: the adapter makes Ollama enforce the schema.
+    assert isinstance(llm._client, SchemaAsResponseFormat)
+    assert str(llm._client.wrapped.base_url) == "http://localhost:11434/v1/"
     assert (llm._model, llm._max_tokens) == ("qwen3:8b", 4096)
 
 
